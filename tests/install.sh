@@ -506,9 +506,16 @@ test_jq_install_and_merge() {
         printf '{"language":"English","statusLine":{"command":"before"}}\n' > "$settings"
 
         if [ "$scenario" = broken ]; then
-            printf '#!/bin/sh\necho "mise ERROR No version is set for shim: jq" >&2\nexit 1\n' > "$MOCK_BIN/jq"
+            cat > "$MOCK_BIN/jq" <<'EOF'
+#!/bin/sh
+[ "${MISE_NOT_FOUND_AUTO_INSTALL:-}" = false ] || touch "$HOME/jq-auto-install"
+echo 'mise ERROR No version is set for shim: jq' >&2
+exit 1
+EOF
             chmod +x "$MOCK_BIN/jq"
 
+            NVIM_ARCHIVE="$ARCHIVE" run_installer --dry-run
+            assert_contains "$OUTPUT" "+ mise install jq"
             NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
             assert_contains "$OUTPUT" "warning: jq is unavailable"
             assert_contains "$settings" '"command":"before"'
@@ -532,8 +539,9 @@ test_jq_install_and_merge() {
         HOME="$HOME_DIR" "$TEST_JQ" -e \
             '.language == "English" and (.statusLine.command | contains("statusline.sh"))' \
             "$settings" >/dev/null || fail "Claude settings were not merged with the installed jq"
-        if [ "$scenario" = broken ] && "$MOCK_BIN/jq" --version >/dev/null 2>&1; then
-            fail "the broken jq shim was replaced"
+        if [ "$scenario" = broken ]; then
+            [ ! -e "$HOME_DIR/jq-auto-install" ] || fail "the jq probe triggered mise auto-install"
+            assert_contains "$MOCK_BIN/jq" 'No version is set for shim: jq'
         fi
         printf 'ok - mise installs jq and merges Claude settings with jq %s on PATH\n' "$scenario"
     done

@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 
+# Keep jq's mise shim from installing a tool during a statusline refresh.
+export MISE_NOT_FOUND_AUTO_INSTALL=false
+
 if ! jq --version >/dev/null 2>&1; then
     cat >/dev/null
     printf 'Status: install jq\n'

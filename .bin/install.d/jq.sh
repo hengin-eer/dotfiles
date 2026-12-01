@@ -1,10 +1,15 @@
 # jq: installed by mise from the version pinned in .config/mise/global.toml.
 JQ_COMMAND=jq
 
+run_jq() {
+    # A mise shim can install its tool on first use, even for --version.
+    MISE_NOT_FOUND_AUTO_INSTALL=false "$JQ_COMMAND" "$@"
+}
+
 install_jq() {
     local executable
 
-    if jq --version >/dev/null 2>&1; then
+    if run_jq --version >/dev/null 2>&1; then
         log "jq is already available: $(command -v jq)"
         return 0
     fi
