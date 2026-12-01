@@ -5,6 +5,22 @@ TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-install-test.XXXXXX")
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 CASE_NUMBER=0
 
+# System commands for the installer under test, without the tools it manages.
+# CI images ship some of them (for example /usr/bin/gh on GitHub's Ubuntu
+# runners), which would otherwise be reused instead of exercising the install.
+SYSTEM_BIN="$TEST_ROOT/system-bin"
+mkdir -p "$SYSTEM_BIN"
+for system_dir in /usr/bin /bin /usr/sbin /sbin; do
+    [ -d "$system_dir" ] || continue
+    for system_command in "$system_dir"/*; do
+        name=${system_command##*/}
+        case "$name" in gh | mise | claude | codex | nvim | starship) continue ;; esac
+        [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
+        ln -s "$system_command" "$SYSTEM_BIN/$name"
+    done
+done
+unset system_dir system_command name
+
 fail() {
     printf 'not ok - %s\n' "$*" >&2
     if [ -n "${OUTPUT:-}" ] && [ -f "$OUTPUT" ]; then cat "$OUTPUT" >&2; fi
@@ -29,7 +45,7 @@ setup_case() {
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
         "$REPO/.config/herdr" "$REPO/.config/gh" "$REPO/.config/mdts" "$REPO/.config/mise"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
-PATH="$HOME/.local/bin:$HOME/.bin:${TEST_BIN}:/usr/bin:/bin:/usr/sbin:/sbin"
+PATH="$HOME/.local/bin:$HOME/.bin:${TEST_BIN}:${TEST_SYSTEM_BIN}"
 export PATH
 EOF
     : > "$REPO/.config/nvim/init.lua"
@@ -155,8 +171,8 @@ EOF
 }
 
 run_installer() {
-    HOME="$HOME_DIR" PATH="$MOCK_BIN:/usr/bin:/bin:/usr/sbin:/sbin" \
-        TEST_BIN="$MOCK_BIN" TEST_OS="$TEST_OS" TEST_ARCH="$TEST_ARCH" \
+    HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" \
+        TEST_BIN="$MOCK_BIN" TEST_SYSTEM_BIN="$SYSTEM_BIN" TEST_OS="$TEST_OS" TEST_ARCH="$TEST_ARCH" \
         NVIM_ARCHIVE="${NVIM_ARCHIVE:-}" TMPDIR="$CASE_ROOT/tmp" \
         "$REPO/.bin/install.sh" "$@" > "$OUTPUT" 2>&1
 }
@@ -452,8 +468,8 @@ test_tool_interrupt_cleans_up() {
     local pid waited=0 status=0
     setup_case
     make_payload nvim-linux-x86_64
-    HOME="$HOME_DIR" PATH="$MOCK_BIN:/usr/bin:/bin:/usr/sbin:/sbin" \
-        TEST_BIN="$MOCK_BIN" TEST_OS="$TEST_OS" TEST_ARCH="$TEST_ARCH" \
+    HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" \
+        TEST_BIN="$MOCK_BIN" TEST_SYSTEM_BIN="$SYSTEM_BIN" TEST_OS="$TEST_OS" TEST_ARCH="$TEST_ARCH" \
         NVIM_ARCHIVE="$ARCHIVE" TMPDIR="$CASE_ROOT/tmp" FAKE_INSTALLER_SLEEP=60 \
         "$REPO/.bin/install.sh" > "$OUTPUT" 2>&1 &
     pid=$!
