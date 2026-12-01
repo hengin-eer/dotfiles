@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: wezterm-sync-windows [--dest PATH] [--dry-run] [--yes]
+
+Copy the repository's WezTerm settings from WSL to Windows.
+
+Options:
+  --dest PATH    Set the final WezTerm directory as a WSL path
+                 (default: Windows USERPROFILE/.config/wezterm)
+  -n, --dry-run  Show changes without copying or creating a backup
+  -y, --yes      Copy without prompting
+  -h, --help     Show this help
+EOF
+}
+
+die() {
+    printf 'error: %s\n' "$*" >&2
+    exit 1
+}
+
+windows_destination() {
+    local output line name profile= directory
+
+    # cmd /u writes UTF-16LE to a pipe, preserving non-ASCII profile names.
+    output=$(cmd.exe /d /u /c 'set USERPROFILE' 2>/dev/null |
+        iconv -f UTF-16LE -t UTF-8) || return 1
+    while IFS= read -r line; do
+        name=${line%%=*}
+        [[ "$line" = *=* && "${name^^}" = USERPROFILE ]] || continue
+        profile=${line#*=}
+        profile=${profile%$'\r'}
+        break
+    done <<< "$output"
+    case "$profile" in
+        [a-zA-Z]:\\*) ;;
+        *) return 1 ;;
+    esac
+    directory=$(wslpath -u "$profile") || return 1
+    [[ "$directory" = /* && -d "$directory" ]] || return 1
+    printf '%s/.config/wezterm\n' "${directory%/}"
+}
+
+plan_copy() {
+    local from=$1 to=$2 item status
+
+    [ ! -L "$from" ] || die "source contains a symlink: $from"
+    [ ! -L "$to" ] || die "destination contains a symlink: $to"
+    if [ -d "$from" ]; then
+        if [ ! -d "$to" ]; then
+            [ ! -e "$to" ] || die "expected a directory at destination: $to"
+            directories+=("$to")
+            printf 'Create directory: %s\n' "$to"
+        fi
+        for item in "$from"/*; do
+            plan_copy "$item" "$to/${item##*/}"
+        done
+    elif [ -f "$from" ]; then
+        if [ -e "$to" ]; then
+            [ -f "$to" ] || die "expected a regular file at destination: $to"
+            if cmp -s -- "$from" "$to"; then
+                return 0
+            else
+                status=$?
+                [ "$status" -eq 1 ] || die "cannot compare files: $from and $to"
+            fi
+        fi
+        files+=("${from#"$source_dir"/}")
+        printf 'Copy: %s -> %s\n' "$from" "$to"
+    else
+        die "expected a regular file or directory at source: $from"
+    fi
+}
+
+cleanup() {
+    if [ -n "$staged_file" ]; then
+        rm -f -- "$staged_file"
+    fi
+}
+
+dry_run=0
+yes=0
+dest=
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --dest)
+            [[ "$#" -ge 2 && -n "$2" && "$2" != -* ]] ||
+                die "--dest requires a WSL path"
+            dest=$2
+            shift
+            ;;
+        -n | --dry-run) dry_run=1 ;;
+        -y | --yes) yes=1 ;;
+        -h | --help) usage; exit 0 ;;
+        *) usage >&2; die "unknown option: $1" ;;
+    esac
+    shift
+done
+
+# Resolve the command's symlink when run from ~/.bin after installation.
+[ "$(uname -s)" = Linux ] || die "this command must be run in WSL"
+script_path=$(readlink -f -- "${BASH_SOURCE[0]}")
+script_dir=${script_path%/*}
+. "$script_dir/install.d/wsl.sh"
+is_wsl || die "this command must be run in WSL"
+
+if [ -z "$dest" ]; then
+    dest=$(windows_destination) ||
+        die 'cannot resolve Windows USERPROFILE. Pass --dest with the WSL path to the final WezTerm directory.'
+fi
+dest=$(realpath -ms -- "$dest")
+[ "$dest" = "$(realpath -m -- "$dest")" ] ||
+    die "destination or one of its parents is a symlink: $dest"
+
+source_dir="${script_dir%/*}/.config/wezterm"
+[ -d "$source_dir" ] && [ "$source_dir" = "$(realpath -e -- "$source_dir")" ] ||
+    die "source must be a repository directory without symlinks: $source_dir"
+backup_root=$(realpath -m -- "$HOME/.dotbackup")
+for protected in "$source_dir" "$backup_root"; do
+    if [[ "$dest/" = "$protected/"* || "$protected/" = "${dest%/}/"* ]]; then
+        die "unsafe destination: $dest"
+    fi
+done
+
+# Serialize writes from this WSL HOME, even when different clones are used.
+if [ "$dry_run" -eq 0 ]; then
+    exec 9< "$HOME"
+    flock -n 9 || die "cannot lock HOME for WezTerm sync; another sync may be running"
+fi
+
+printf 'Source: %s\nDestination: %s\n' "$source_dir" "$dest"
+directories=()
+files=()
+shopt -s dotglob nullglob
+plan_copy "$source_dir" "$dest"
+if [ "${#directories[@]}" -eq 0 ] && [ "${#files[@]}" -eq 0 ]; then
+    printf 'Already up to date. Nothing to do.\n'
+    exit 0
+fi
+
+if [ -d "$dest" ]; then
+    printf 'Back up: %s -> %s/<timestamp>/.config/wezterm\n' "$dest" "$backup_root"
+fi
+if [ "$dry_run" -eq 1 ]; then
+    printf 'Dry-run mode: no files will be changed.\n'
+    exit 0
+fi
+if [ "$yes" -eq 0 ]; then
+    printf 'Copy WezTerm settings? [y/N] '
+    if ! IFS= read -r reply || [[ "$reply" != [yY] && "$reply" != [yY][eE][sS] ]]; then
+        printf 'Cancelled.\n'
+        exit 0
+    fi
+fi
+
+if [ -d "$dest" ]; then
+    mkdir -p -- "$backup_root"
+    backup_dir=$(mktemp -d "$backup_root/$(date '+%Y%m%d-%H%M%S')-XXXXXX")
+    mkdir -- "$backup_dir/.config"
+    cp -a -- "$dest" "$backup_dir/.config/wezterm" ||
+        die "backup failed at $backup_dir; destination has not been changed"
+    printf 'Backup: %s/.config/wezterm\n' "$backup_dir"
+fi
+
+staged_file=
+trap cleanup EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+for directory in "${directories[@]}"; do
+    mkdir -p -- "$directory"
+done
+for file in "${files[@]}"; do
+    target="$dest/$file"
+    staged_file=$(mktemp "${target%/*}/.wezterm-sync.XXXXXX")
+    cp -- "$source_dir/$file" "$staged_file"
+    mv -fT -- "$staged_file" "$target"
+    staged_file=
+done
+printf 'WezTerm settings copied to Windows.\n'
