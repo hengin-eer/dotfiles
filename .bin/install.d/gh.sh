@@ -43,15 +43,12 @@ install_gh() {
 }
 
 # GitHub credentials stay local (hosts.yml is not managed), so only point at
-# the manual steps when gh has not been logged in yet. `gh auth setup-git`
-# writes the absolute path of the running gh into ~/.gitconfig, which for mise
-# is a versioned directory that disappears after an upgrade; GH_PATH=gh makes
-# it write `!gh auth git-credential`, resolved through PATH (the mise shim).
+# the sign-in when gh has not been logged in yet. Git itself uses SSH, so no
+# git credential helper is set up here (see README for HTTPS).
 print_gh_next_steps() {
     local hosts="${GH_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gh}/hosts.yml"
 
     [ ! -s "$hosts" ] || return 0
-    log "Next: sign in to GitHub and let git use gh for HTTPS credentials:"
+    log "Next: sign in to GitHub with gh:"
     log "  gh auth login"
-    log "  GH_PATH=gh gh auth setup-git"
 }

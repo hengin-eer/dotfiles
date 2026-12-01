@@ -368,7 +368,7 @@ test_tools_install_and_rerun() {
     assert_contains "$HOME_DIR/installers.log" "codex args= noninteractive=1 path= dir=$HOME_DIR/.local/bin"
     assert_contains "$HOME_DIR/mise.log" "mise install gh"
     assert_contains "$OUTPUT" "gh is available: $HOME_DIR/.local/share/mise/installs/gh/bin/gh"
-    assert_contains "$OUTPUT" "GH_PATH=gh gh auth setup-git"
+    assert_contains "$OUTPUT" "Next: sign in to GitHub with gh"
     assert_clean_tool_staging
     : > "$HOME_DIR/curl.log"
     : > "$HOME_DIR/mise.log"
