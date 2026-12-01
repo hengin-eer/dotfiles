@@ -29,6 +29,7 @@
 !/.bin/git-ndiff
 !/.bin/install.sh
 !/.bin/nvim-versions.tsv
+!/.bin/wezterm-sync-windows
 !/.bin/install.d/
 /.bin/install.d/*
 !/.bin/install.d/*.sh

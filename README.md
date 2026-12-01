@@ -162,6 +162,31 @@ NVIM_VERSION=v0.12.5 NVIM_ARCHIVE="$PWD/nvim-macos-arm64.tar.gz" ./.bin/install.
 回帰テストは `./tests/install.sh` で実行できます。GitHub Actions では macOS arm64 / Intel と
 Linux x86_64 / arm64 上で故障系テストと公式配布の実起動を確認します。
 
+### WSL から Windows へ WezTerm 設定をコピー
+
+WSL で `install.sh` を実行すると、完了時にコピーコマンドが案内されます。WSL のシェルで
+次を実行し、コピー元とコピー先を確認してください。コピー先の既定値は Windows の
+`%USERPROFILE%/.config/wezterm` で、プロファイルの取得には `cmd.exe` と `wslpath` を使います。
+
+```sh
+~/.bin/wezterm-sync-windows --dry-run
+~/.bin/wezterm-sync-windows
+```
+
+インストール前はリポジトリ内で `./.bin/wezterm-sync-windows` を実行できます。
+プロファイルを取得できない場合は、`--dest` にコピー先の WezTerm ディレクトリを WSL の
+パスで指定します。確認を省略する場合は `--yes` を付けます。
+
+```sh
+~/.bin/wezterm-sync-windows --dest '/mnt/c/Users/Your Name/.config/wezterm' --yes
+```
+
+リポジトリの `.config/wezterm` から差分のあるファイルをコピーします。コピー先にだけ
+あるファイルは残り、差分がなければ変更はありません。既存の設定がある場合は変更前に
+WSL の `~/.dotbackup/<timestamp>/.config/wezterm` へコピー先全体をバックアップします。
+コピー対象のパスで symlink やファイルとディレクトリの衝突が見つかると停止します。
+設定が使用する FiraCode Nerd Font は Windows 側にインストールしてください。
+
 ### Mac の WezTerm
 
 WezTerm 本体の導入は dotfiles のインストーラとは別に行います。

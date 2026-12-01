@@ -198,6 +198,7 @@ managed_paths() {
 .bin/git-ndiff|.bin/git-ndiff
 .bin/install.sh|.bin/install.sh
 .bin/nvim-versions.tsv|.bin/nvim-versions.tsv
+.bin/wezterm-sync-windows|.bin/wezterm-sync-windows
 .config/nvim|.config/nvim
 .config/wezterm|.config/wezterm
 .config/herdr/config.toml|.config/herdr/config.toml
@@ -645,6 +646,7 @@ for module in tools mise gh claude codex; do
     . "$DOTDIR/.bin/install.d/$module.sh"
 done
 unset module
+. "$DOTDIR/.bin/install.d/wsl.sh"
 
 log "Dotfiles source: $DOTDIR"
 log "Target home: $HOME"
@@ -676,3 +678,6 @@ fi
 log "Dotfiles installation completed"
 [ "$INSTALL_TOOLS" -eq 0 ] || print_gh_next_steps
 log "Open a new terminal, or source ~/.config/shell/path.sh to update PATH in this shell"
+if is_wsl; then
+    log 'Copy WezTerm settings to Windows from WSL: ~/.bin/wezterm-sync-windows'
+fi

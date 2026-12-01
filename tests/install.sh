@@ -44,6 +44,7 @@ setup_case() {
     mkdir -p "$REPO/.bin" "$REPO/.config" "$REPO/.codex/rules" \
         "$REPO/.vim" "$REPO/fonts" "$HOME_DIR/.vim/autoload" "$MOCK_BIN"
     cp "$DOTDIR/.bin/install.sh" "$REPO/.bin/install.sh"
+    cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/.bin/nvim-versions.tsv" "$REPO/.bin/nvim-versions.tsv"
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
     mkdir -p "$CASE_ROOT/tmp"
@@ -74,6 +75,7 @@ EOF
 case "$1" in
     -s) printf '%s\n' "${TEST_OS:-Linux}" ;;
     -m) printf '%s\n' "${TEST_ARCH:-x86_64}" ;;
+    -r) printf '%s\n' "${TEST_KERNEL:-generic}" ;;
     *) printf '%s\n' "${TEST_OS:-Linux}" ;;
 esac
 EOF
@@ -496,6 +498,114 @@ test_tool_interrupt_cleans_up() {
     printf 'ok - TERM during an official installer exits promptly and cleans staging\n'
 }
 
+test_wezterm_install_hint() {
+    setup_case
+    run_installer --dry-run --skip-tools
+    if grep -F "Copy WezTerm settings to Windows" "$OUTPUT" >/dev/null; then
+        fail "non-WSL installer printed Windows sync instructions"
+    fi
+    make_payload nvim-linux-x86_64
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
+    assert_contains "$OUTPUT" "Copy WezTerm settings to Windows from WSL: ~/.bin/wezterm-sync-windows"
+    [ -L "$HOME_DIR/.bin/wezterm-sync-windows" ] || fail "sync command was not linked"
+    [ ! -e "$HOME_DIR/.dotbackup" ] || fail "WSL installer ran the sync"
+    printf 'ok - installer links the sync command and prints instructions only on WSL\n'
+}
+
+run_wezterm_sync() {
+    HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" WIN_HOME="$WIN_HOME" \
+        TEST_KERNEL="${TEST_KERNEL:-5.15.0-microsoft-standard-WSL2}" \
+        "$HOME_DIR/.bin/wezterm-sync-windows" "$@" > "$OUTPUT" 2>&1
+}
+
+test_wezterm_windows_sync() {
+    local dest backup
+    setup_case
+    WIN_HOME="$CASE_ROOT/Windows & 利用者"
+    dest="$WIN_HOME/.config/wezterm"
+    mkdir -p "$WIN_HOME" "$HOME_DIR/.bin" "$REPO/.config/wezterm/modules"
+    ln -s "$REPO/.bin/wezterm-sync-windows" "$HOME_DIR/.bin/wezterm-sync-windows"
+    printf 'initial\n' > "$REPO/.config/wezterm/wezterm.lua"
+    printf 'module\n' > "$REPO/.config/wezterm/modules/.local.lua"
+
+    cat > "$MOCK_BIN/cmd.exe" <<'EOF'
+#!/bin/sh
+[ "$#" -eq 4 ] && [ "$1 $2 $3" = '/d /u /c' ] && [ "$4" = 'set USERPROFILE' ] || exit 2
+printf '%s\r\n' 'USERPROFILE=D:\Users\Windows & 利用者' 'USERPROFILE_OTHER=unused' |
+    iconv -f UTF-8 -t UTF-16LE
+EOF
+    cat > "$MOCK_BIN/wslpath" <<'EOF'
+#!/bin/sh
+[ "$#" -eq 2 ] && [ "$1" = -u ] && [ "$2" = 'D:\Users\Windows & 利用者' ] || exit 2
+printf '%s\n' "$WIN_HOME"
+EOF
+    chmod +x "$MOCK_BIN/cmd.exe" "$MOCK_BIN/wslpath"
+
+    if TEST_KERNEL=generic run_wezterm_sync --dest "$dest" --yes; then
+        fail "sync ran outside WSL"
+    fi
+    assert_contains "$OUTPUT" "this command must be run in WSL"
+    [ ! -e "$WIN_HOME/.config" ] || fail "non-WSL sync changed Windows files"
+
+    run_wezterm_sync --dry-run </dev/null
+    assert_contains "$OUTPUT" "Source: $REPO/.config/wezterm"
+    assert_contains "$OUTPUT" "Destination: $dest"
+    assert_contains "$OUTPUT" "Dry-run mode"
+    [ ! -e "$WIN_HOME/.config" ] || fail "dry-run changed Windows files"
+    printf '\n' | run_wezterm_sync
+    assert_contains "$OUTPUT" "Cancelled"
+    [ ! -e "$WIN_HOME/.config" ] || fail "declining confirmation changed Windows files"
+    printf 'yes\n' | run_wezterm_sync
+    assert_contains "$OUTPUT" "Copy WezTerm settings? [y/N]"
+    cmp -s "$dest/wezterm.lua" "$REPO/.config/wezterm/wezterm.lua" || fail "config was not copied"
+    [ ! -L "$dest/wezterm.lua" ] || fail "Windows config was linked instead of copied"
+    assert_file "$dest/modules/.local.lua"
+
+    printf 'local\n' > "$dest/local.lua"
+    printf 'updated\n' > "$REPO/.config/wezterm/wezterm.lua"
+    run_wezterm_sync --dry-run
+    assert_contains "$OUTPUT" "Back up: $dest"
+    assert_contains "$dest/wezterm.lua" "initial"
+    [ ! -e "$HOME_DIR/.dotbackup" ] || fail "dry-run created a backup"
+    printf '#!/bin/sh\nexit 2\n' > "$MOCK_BIN/wslpath"
+    chmod +x "$MOCK_BIN/wslpath"
+    if run_wezterm_sync --yes; then
+        fail "sync continued after failed Windows path conversion"
+    fi
+    assert_contains "$OUTPUT" "Pass --dest"
+    run_wezterm_sync --dest "$dest" --yes </dev/null
+    assert_contains "$dest/wezterm.lua" "updated"
+    assert_contains "$dest/local.lua" "local"
+    backup=$(find "$HOME_DIR/.dotbackup" -type f -name wezterm.lua)
+    assert_contains "$backup" "initial"
+    assert_contains "${backup%/*}/local.lua" "local"
+    run_wezterm_sync --dest "$dest" --yes
+    assert_contains "$OUTPUT" "Already up to date. Nothing to do."
+    [ "$(find "$HOME_DIR/.dotbackup" -type f -name wezterm.lua)" = "$backup" ] ||
+        fail "rerun created another backup"
+
+    ln -s "$dest/local.lua" "$dest/modules/conflict.lua"
+    printf 'managed\n' > "$REPO/.config/wezterm/modules/conflict.lua"
+    printf 'newer\n' > "$REPO/.config/wezterm/wezterm.lua"
+    if run_wezterm_sync --dest "$dest" --yes; then
+        fail "sync accepted a symlink at a managed destination"
+    fi
+    assert_contains "$OUTPUT" "destination contains a symlink"
+    assert_contains "$dest/wezterm.lua" "updated"
+    assert_contains "$dest/local.lua" "local"
+
+    mv "$dest/modules/conflict.lua" "$dest/modules/local-link.lua"
+    printf '#!/bin/sh\n[ "$1" != -a ] || exit 2\nexec "%s" "$@"\n' "$SYSTEM_BIN/cp" > "$MOCK_BIN/cp"
+    chmod +x "$MOCK_BIN/cp"
+    if run_wezterm_sync --dest "$dest" --yes; then
+        fail "sync continued after failed backup"
+    fi
+    assert_contains "$OUTPUT" "backup failed"
+    assert_contains "$dest/wezterm.lua" "updated"
+    [ ! -e "$dest/modules/conflict.lua" ] || fail "failed backup allowed a new file"
+    printf 'ok - WSL WezTerm sync resolves paths, previews, confirms, backs up and preserves local files\n'
+}
+
 test_legacy_migration
 test_install_and_rerun
 test_reject_bad_archives
@@ -507,3 +617,8 @@ test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_tool_failures
 test_tool_interrupt_cleans_up
+test_wezterm_install_hint
+# The WSL command uses Linux utilities and is exercised on the Linux CI runners.
+if [ "$(uname -s)" = Linux ]; then
+    test_wezterm_windows_sync
+fi
