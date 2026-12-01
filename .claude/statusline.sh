@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-if ! command -v jq >/dev/null 2>&1; then
+if ! jq --version >/dev/null 2>&1; then
     cat >/dev/null
     printf 'Status: install jq\n'
     exit 0
