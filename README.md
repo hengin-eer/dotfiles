@@ -93,16 +93,20 @@ gh は mise の aqua registry（`aqua:cli/cli`）から導入するため、Mac 
 あればそれを使います。
 
 認証情報（`~/.config/gh/hosts.yml`）は管理対象外なので、初回だけ手動でログインします。
-未ログインの場合はインストーラの最後にも次の手順を表示します。
+未ログインの場合はインストーラの最後にも案内を表示します。
 
 ```sh
-gh auth login                  # ブラウザまたはトークンで GitHub にログイン
-GH_PATH=gh gh auth setup-git   # HTTPS の git 操作で gh の認証情報を使う
+gh auth login   # ブラウザまたはトークンで GitHub にログイン
 ```
 
-`gh auth setup-git` は実行中の gh の絶対パスを `~/.gitconfig` の credential helper に
-書き込みます。mise の gh はバージョンごとのディレクトリにあるため、そのままだと gh を
-更新したときに helper が見つからなくなります。`GH_PATH=gh` を付けると
+git の通信は SSH を前提とし、`.config/gh/config.yml` の `git_protocol` も `ssh` にしています。
+そのため `gh repo clone` や `gh pr checkout` も SSH の remote を使い、git の
+credential helper の設定は不要です。
+
+HTTPS の remote を使う場合だけ、`GH_PATH=gh gh auth setup-git` で gh を git の
+credential helper に設定します。素の `gh auth setup-git` は実行中の gh の絶対パスを
+`~/.gitconfig` に書き込みますが、mise の gh はバージョンごとのディレクトリにあるため、
+gh を更新すると helper が見つからなくなります。`GH_PATH=gh` を付けると
 `!gh auth git-credential` と書き込まれ、PATH（mise shims）から解決されます。
 
 新しいツールを追加するときは、`.bin/install.d/<tool>.sh` に `install_<tool>` 関数を書き、
