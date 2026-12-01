@@ -58,6 +58,7 @@ esac
 EOF
     chmod +x "$MOCK_BIN/uname"
     write_mock_curl
+    write_fake_mise
     export TEST_BIN="$MOCK_BIN" TEST_OS=Linux TEST_ARCH=x86_64
 }
 
@@ -93,11 +94,34 @@ printf '$tool args=%s noninteractive=%s path=%s dir=%s\\n' "\$*" \\
 [ -z "\${FAKE_INSTALLER_FAIL:-}" ] || exit 3
 [ -z "\${FAKE_INSTALLER_NO_BIN:-}" ] || exit 0
 mkdir -p "\$HOME/.local/bin"
+if [ "$tool" = mise ]; then cp "\$TEST_BIN/fake-mise" "\$HOME/.local/bin/mise"; exit 0; fi
 printf '#!/bin/sh\\necho $tool\\n' > "\$HOME/.local/bin/$tool"
 chmod +x "\$HOME/.local/bin/$tool"
 SCRIPT
 EOF
     chmod +x "$MOCK_BIN/curl"
+}
+
+# Offline stand-in for mise. `mise install gh` records the call and creates a
+# runnable gh under the mise data directory; `mise which gh` prints its path.
+write_fake_mise() {
+    cat > "$MOCK_BIN/fake-mise" <<'EOF'
+#!/bin/sh
+gh="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs/gh/bin/gh"
+case "$1" in
+    --version) printf 'mise\n' ;;
+    install)
+        printf 'mise %s\n' "$*" >> "$HOME/mise.log"
+        [ -z "${FAKE_MISE_FAIL:-}" ] || exit 4
+        [ -z "${FAKE_MISE_NO_BIN:-}" ] || exit 0
+        mkdir -p "$(dirname "$gh")"
+        printf '#!/bin/sh\necho gh\n' > "$gh"
+        chmod +x "$gh"
+        ;;
+    which) [ -x "$gh" ] || exit 1; printf '%s\n' "$gh" ;;
+esac
+EOF
+    chmod +x "$MOCK_BIN/fake-mise"
 }
 
 make_payload() {
@@ -326,14 +350,47 @@ test_tools_install_and_rerun() {
     assert_contains "$HOME_DIR/installers.log" "mise args= noninteractive= path=$HOME_DIR/.local/bin/mise dir="
     assert_contains "$HOME_DIR/installers.log" "claude args=stable noninteractive= path= dir="
     assert_contains "$HOME_DIR/installers.log" "codex args= noninteractive=1 path= dir=$HOME_DIR/.local/bin"
+    assert_contains "$HOME_DIR/mise.log" "mise install gh"
+    assert_contains "$OUTPUT" "gh is available: $HOME_DIR/.local/share/mise/installs/gh/bin/gh"
+    assert_contains "$OUTPUT" "gh auth setup-git"
     assert_clean_tool_staging
     : > "$HOME_DIR/curl.log"
+    : > "$HOME_DIR/mise.log"
+    mkdir -p "$HOME_DIR/.config/gh"
+    printf 'github.com:\n' > "$HOME_DIR/.config/gh/hosts.yml"
     run_installer
     for tool in mise claude codex; do
         assert_contains "$OUTPUT" "$tool is already available"
     done
     [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded an installer again"
-    printf 'ok - mise, Claude Code and Codex are installed once and reused on rerun\n'
+    assert_contains "$HOME_DIR/mise.log" "mise install gh"
+    if grep -F "gh auth login" "$OUTPUT" >/dev/null; then
+        fail "sign-in steps were shown although gh is already signed in"
+    fi
+    printf 'ok - mise, gh, Claude Code and Codex are installed once and reused on rerun\n'
+}
+
+test_gh_external_and_failures() {
+    setup_case
+    make_payload nvim-linux-x86_64
+    printf '#!/bin/sh\necho gh\n' > "$MOCK_BIN/gh"
+    chmod +x "$MOCK_BIN/gh"
+    NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$OUTPUT" "gh is already available: $MOCK_BIN/gh"
+    [ ! -e "$HOME_DIR/mise.log" ] || fail "mise installed gh although gh was already on PATH"
+    printf 'ok - a gh on PATH from outside mise is reused\n'
+
+    setup_case
+    make_payload nvim-linux-x86_64
+    NVIM_ARCHIVE="$ARCHIVE"; export NVIM_ARCHIVE
+    FAKE_MISE_FAIL=1 expect_failure
+    assert_contains "$OUTPUT" "mise could not install gh"
+    FAKE_MISE_NO_BIN=1 expect_failure
+    assert_contains "$OUTPUT" "mise installed gh but cannot locate it"
+    run_installer
+    assert_contains "$OUTPUT" "gh is available"
+    unset NVIM_ARCHIVE
+    printf 'ok - mise failures for gh stop safely and can be retried\n'
 }
 
 test_tools_dry_run_and_skip() {
@@ -342,6 +399,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install mise with the official installer: https://mise.run"
     assert_contains "$OUTPUT" "Install claude with the official installer: https://claude.ai/install.sh"
     assert_contains "$OUTPUT" "Install codex with the official installer: https://chatgpt.com/codex/install.sh"
+    assert_contains "$OUTPUT" "+ mise install gh"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "dry-run downloaded a tool installer"
     printf 'ok - dry-run reports tool installers without downloading\n'
 
@@ -350,7 +408,11 @@ test_tools_dry_run_and_skip() {
     NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
     assert_contains "$OUTPUT" "Skip tool installation"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded a tool installer"
-    printf 'ok - --skip-tools leaves mise, Claude Code and Codex alone\n'
+    [ ! -e "$HOME_DIR/mise.log" ] || fail "--skip-tools installed gh"
+    if grep -F "gh auth login" "$OUTPUT" >/dev/null; then
+        fail "--skip-tools printed gh sign-in steps"
+    fi
+    printf 'ok - --skip-tools leaves mise, gh, Claude Code and Codex alone\n'
 }
 
 test_tool_failures() {
@@ -421,5 +483,6 @@ test_invalid_existing_and_partial
 test_dry_run_and_platforms
 test_tools_install_and_rerun
 test_tools_dry_run_and_skip
+test_gh_external_and_failures
 test_tool_failures
 test_tool_interrupt_cleans_up
