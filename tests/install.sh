@@ -5,6 +5,11 @@ TEST_ROOT=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-install-test.XXXXXX")
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 CASE_NUMBER=0
 
+# Keep every tool's files under the test HOME. GitHub's Ubuntu runners set
+# XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
+# outside the test HOME.
+unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR
+
 # System commands for the installer under test, without the tools it manages.
 # CI images ship some of them (for example /usr/bin/gh on GitHub's Ubuntu
 # runners), which would otherwise be reused instead of exercising the install.
