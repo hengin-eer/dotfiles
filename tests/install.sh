@@ -10,6 +10,7 @@ CASE_NUMBER=0
 # outside the test HOME.
 unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR
 TEST_JQ=$(command -v jq || true)
+export TEST_JQ
 
 # System commands for the installer under test, without the tools it manages.
 # CI images ship some of them (for example /usr/bin/gh on GitHub's Ubuntu
@@ -20,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | mise | claude | codex | nvim | starship) continue ;; esac
+        case "$name" in gh | jq | mise | claude | codex | nvim | starship) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -60,7 +61,7 @@ EOF
     : > "$REPO/.config/herdr/config.toml"
     : > "$REPO/.config/gh/config.yml"
     : > "$REPO/.config/mdts/config.json"
-    : > "$REPO/.config/mise/global.toml"
+    cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
     for source in .bash_aliases .bash_profile .bashrc .zprofile .zshrc \
         .editorconfig .gitconfig_shared .vimrc .codex/AGENTS.md \
@@ -154,6 +155,10 @@ case "$1" in
         ;;
 esac
 SCRIPT
+        elif [ "$tool" = jq ]; then
+            [ -z "${FAKE_MISE_JQ_FAIL:-}" ] || exit 4
+            grep -Eq '^jq = "[0-9]+\.[0-9]+\.[0-9]+"$' "$HOME/.config/mise/config.toml" || exit 5
+            cp "$TEST_JQ" "$executable" || exit 6
         else
             printf '#!/bin/sh\necho gh\n' > "$executable"
         fi
@@ -275,7 +280,7 @@ test_agent_settings() {
         assert_contains "$OUTPUT" "Merge Claude Code defaults"
         assert_contains "$HOME_DIR/.claude/settings.json" '"command":"before"'
         run_installer --skip-tools
-        "$TEST_JQ" -e '
+        HOME="$HOME_DIR" "$TEST_JQ" -e '
             .language == "English" and .theme == "light" and .model == "sonnet" and
             .env.KEEP == "yes" and (.statusLine.command | contains("statusline.sh"))
         ' "$HOME_DIR/.claude/settings.json" >/dev/null || fail "Claude settings were not merged"
@@ -488,6 +493,68 @@ test_gh_external_and_failures() {
     printf 'ok - mise failures for gh stop safely and can be retried\n'
 }
 
+test_jq_install_and_merge() {
+    local scenario settings
+
+    [ -n "$TEST_JQ" ] && HOME="$TEST_ROOT" "$TEST_JQ" --version >/dev/null 2>&1 ||
+        fail "a working jq is required as the test fixture for the mise download"
+    for scenario in missing broken; do
+        setup_case
+        make_payload nvim-linux-x86_64
+        mkdir -p "$HOME_DIR/.claude"
+        settings="$HOME_DIR/.claude/settings.json"
+        printf '{"language":"English","statusLine":{"command":"before"}}\n' > "$settings"
+
+        if [ "$scenario" = broken ]; then
+            cat > "$MOCK_BIN/jq" <<'EOF'
+#!/bin/sh
+[ "${MISE_NOT_FOUND_AUTO_INSTALL:-}" = false ] || touch "$HOME/jq-auto-install"
+echo 'mise ERROR No version is set for shim: jq' >&2
+exit 1
+EOF
+            chmod +x "$MOCK_BIN/jq"
+
+            NVIM_ARCHIVE="$ARCHIVE" run_installer --dry-run
+            assert_contains "$OUTPUT" "+ mise install jq"
+            NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
+            assert_contains "$OUTPUT" "warning: jq is unavailable"
+            assert_contains "$settings" '"command":"before"'
+            assert_contains "$OUTPUT" "Dotfiles installation completed"
+
+            FAKE_MISE_JQ_FAIL=1 run_installer
+            assert_contains "$OUTPUT" "warning: mise did not provide a working jq"
+            assert_contains "$OUTPUT" "warning: jq is unavailable"
+            assert_contains "$settings" '"command":"before"'
+            assert_contains "$HOME_DIR/mise.log" "mise install starship"
+            [ -x "$HOME_DIR/.local/share/mise/installs/starship/bin/starship" ] ||
+                fail "Starship was not installed after jq failed"
+            assert_contains "$OUTPUT" "Dotfiles installation completed"
+        fi
+
+        NVIM_ARCHIVE="$ARCHIVE" run_installer
+        assert_contains "$HOME_DIR/mise.log" "mise install jq"
+        assert_contains "$OUTPUT" "jq is available: $HOME_DIR/.local/share/mise/installs/jq/bin/jq"
+        assert_contains "$HOME_DIR/mise.log" "mise install starship"
+        assert_contains "$OUTPUT" "Dotfiles installation completed"
+        HOME="$HOME_DIR" "$TEST_JQ" -e \
+            '.language == "English" and (.statusLine.command | contains("statusline.sh"))' \
+            "$settings" >/dev/null || fail "Claude settings were not merged with the installed jq"
+        if [ "$scenario" = broken ]; then
+            [ ! -e "$HOME_DIR/jq-auto-install" ] || fail "the jq probe triggered mise auto-install"
+            assert_contains "$MOCK_BIN/jq" 'No version is set for shim: jq'
+        fi
+        printf 'ok - mise installs jq and merges Claude settings with jq %s on PATH\n' "$scenario"
+    done
+
+    ln -s "$TEST_JQ" "$HOME_DIR/.local/bin/jq"
+    : > "$HOME_DIR/mise.log"
+    run_installer
+    assert_contains "$OUTPUT" "jq is already available: $HOME_DIR/.local/bin/jq"
+    if grep -Fx 'mise install jq' "$HOME_DIR/mise.log" >/dev/null; then
+        fail "mise installed jq although a working jq was already on PATH"
+    fi
+}
+
 test_starship_install_and_shell_init() {
     local rc shell repo_path
     setup_case
@@ -528,6 +595,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install claude with the official installer: https://claude.ai/install.sh"
     assert_contains "$OUTPUT" "Install codex with the official installer: https://chatgpt.com/codex/install.sh"
     assert_contains "$OUTPUT" "+ mise install gh"
+    assert_contains "$OUTPUT" "+ mise install jq"
     assert_contains "$OUTPUT" "+ mise install starship"
     assert_contains "$OUTPUT" "Link: $HOME_DIR/.config/starship.toml"
     [ ! -e "$HOME_DIR/.config/starship.toml" ] || fail "dry-run linked the Starship config"
@@ -725,6 +793,7 @@ test_dry_run_and_platforms
 test_tools_install_and_rerun
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
+test_jq_install_and_merge
 test_starship_install_and_shell_init
 test_tool_failures
 test_tool_interrupt_cleans_up

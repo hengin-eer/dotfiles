@@ -24,8 +24,8 @@ configure_claude_code() {
     fi
     [ -f "$settings" ] || die "cannot read Claude Code settings file: $settings"
 
-    if ! command -v jq >/dev/null 2>&1; then
-        log "Install jq and rerun to merge existing Claude Code settings: $settings"
+    if ! run_jq --version >/dev/null 2>&1; then
+        printf 'warning: jq is unavailable; install jq and rerun to merge existing Claude Code settings: %s\n' "$settings" >&2
         return
     fi
     if [ "$DRY_RUN" -eq 1 ]; then
@@ -33,7 +33,7 @@ configure_claude_code() {
         return
     fi
 
-    install_writable_config .claude/settings.json jq -ne \
+    install_writable_config .claude/settings.json run_jq -ne \
         --slurpfile defaults "$template" --slurpfile personal "$settings" '
         if ($personal | length) != 1 or ($personal[0] | type) != "object" then
             error("expected a JSON object in each Claude Code settings file")

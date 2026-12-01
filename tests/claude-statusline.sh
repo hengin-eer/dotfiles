@@ -46,4 +46,13 @@ mkdir "$HOME/bin"
 ln -s "$(command -v cat)" "$HOME/bin/cat"
 bash_path=$(command -v bash)
 [[ $(PATH="$HOME/bin" "$bash_path" "$statusline" <<< "$fixture") == 'Status: install jq' ]]
-printf 'ok - Claude status line wraps, shows only available data, and colors all usage thresholds\n'
+cat > "$HOME/bin/jq" <<'EOF'
+#!/bin/sh
+[ "${MISE_NOT_FOUND_AUTO_INSTALL:-}" = false ] || : > "$HOME/jq-auto-install"
+echo 'mise ERROR No version is set for shim: jq' >&2
+exit 1
+EOF
+chmod +x "$HOME/bin/jq"
+[[ $(PATH="$HOME/bin" "$bash_path" "$statusline" <<< "$fixture" 2>&1) == 'Status: install jq' ]]
+[[ ! -e "$HOME/jq-auto-install" ]]
+printf 'ok - Claude status line wraps, colors usage thresholds, and handles missing or broken jq\n'

@@ -16,13 +16,13 @@ Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
 install mise, Claude Code and Codex with their official installers when they
-are not already on PATH, and the GitHub CLI (gh) and Starship with mise.
+are not already on PATH, and the GitHub CLI (gh), jq and Starship with mise.
 
 Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
       --nvim-version VERSION  Select a checksum-pinned Neovim release
-      --skip-tools   Do not install mise, gh, Starship, Claude Code or Codex
+      --skip-tools   Do not install mise, gh, jq, Starship, Claude Code or Codex
   -h, --help     Show this help
 EOF
 }
@@ -643,7 +643,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools mise gh starship claude codex; do
+for module in tools mise gh jq starship claude codex; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -665,20 +665,21 @@ install_managed_paths
 install_fonts
 # Use the repository copy as the installed link does not exist in dry-run mode.
 . "$DOTDIR/.config/shell/path.sh"
-configure_claude_code
-configure_codex_profile
-print_wsl_voice_setup
 install_neovim
 install_vim_plug
 if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_mise
     install_gh
+    install_jq
     install_starship
     install_claude_code
     install_codex
 else
-    log "Skip tool installation: mise, gh, Starship, Claude Code, Codex"
+    log "Skip tool installation: mise, gh, jq, Starship, Claude Code, Codex"
 fi
+configure_claude_code
+configure_codex_profile
+print_wsl_voice_setup
 
 if [ -n "$BACKUP_DIR" ]; then
     log "Backup: $BACKUP_DIR"

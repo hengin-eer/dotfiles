@@ -49,9 +49,10 @@ npx skills add herdrdev/herdr --skill herdr -g
   `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
 - mise・Claude Code・Codex が PATH 上にない場合、それぞれの公式インストーラで導入
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
+- jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
 
-### ツールの導入（mise・gh・Starship・Claude Code・Codex）
+### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -60,18 +61,20 @@ npx skills add herdrdev/herdr --skill herdr -g
 | `tools.sh` | 共通処理（取得・実行・後片付け・起動確認） |
 | `mise.sh` | [mise 公式インストーラ](https://mise.jdx.dev/installing-mise.html)（`https://mise.run`） |
 | `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
+| `jq.sh` | `mise install jq`（バージョンは `.config/mise/global.toml` で固定） |
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 
 インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
 そのため通信が途中で切れても、途中までのスクリプトは実行されません。
-どのツールも `~/.local/bin` に配置します。この場所は先に読み込む `path.sh` で PATH に
+公式インストーラを使うツールは `~/.local/bin` に配置します。この場所は先に読み込む `path.sh` で PATH に
 入っているため、各インストーラが `.zshrc` などの管理ファイルへ PATH 設定を追記することは
 ありません。導入後は `--version` で起動を確認します。
 
 すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
-場所を示して停止します。更新は各ツールの仕組みに任せます
+場所を示して停止します。jq が起動できない場合は mise での導入を試み、失敗しても警告を出して続行します。
+更新は各ツールの仕組みに任せます
 （Claude Code と Codex は自動更新、mise は `mise self-update`）。
 Codex は呼び出し元の `CODEX_INSTALL_DIR` に関わらず `~/.local/bin` へ導入します。
 
@@ -138,7 +141,7 @@ WezTerm 以外の端末では、必要に応じて同梱の FiraCode Nerd Font �
 
 ```sh
 . ~/.config/shell/path.sh
-command -v nvim starship codex gh
+command -v nvim starship codex gh jq
 nvim --version
 ```
 
@@ -279,8 +282,8 @@ symlinkします。`~/.claude/settings.json` は実ファイルとして配置�
 
 statuslineはペイン幅に合わせて折り返します。コンテキストと5時間・週間枠の使用率、
 セッションの入出力トークン数と推定コストを、Claude Codeから値が渡されたときに表示します。
-`jq` は既存設定の移行とstatuslineの表示に必要です。Ubuntu/Debianでは
-`sudo apt install jq`、macOSでは `brew install jq` で導入できます。
+`jq` は既存設定のマージ前に導入します。`--skip-tools` を指定した場合は PATH 上の jq を使います。
+jq が起動できない状態では警告を出して既存設定を保持し、statusline には `Status: install jq` を表示します。
 
 Claude Code v2.1.275以降では、入力欄で `Enter` が改行、`Ctrl+Enter` が送信です。
 WezTermは `Ctrl+Enter` をCSI-uで送ります。端末が修飾付きのEnterを区別できない
