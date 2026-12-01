@@ -195,10 +195,6 @@ fbr() {
         git switch $(echo "$branch" | awk '{print $1}' | sed "s/.* //")
 }
 
-# Starship prompt
-if command -v starship >/dev/null 2>&1; then
-    eval "$(starship init bash)"
-fi
 # default editor
 export EDITOR=vim
 # >>> juliaup initialize >>>
@@ -235,4 +231,9 @@ export PATH="$PATH:/usr/local/share/git-core/contrib/diff-highlight"
 # mise (runtime version manager)
 if command -v mise >/dev/null 2>&1; then
     eval "$(mise activate bash)"
+fi
+
+# Starship prompt
+if command -v starship >/dev/null 2>&1; then
+    eval "$(starship init bash)"
 fi

@@ -1,0 +1,70 @@
+palette = "catppuccin_macchiato"
+add_newline = false
+
+format = """\
+$directory$git_branch$git_status\
+$line_break\
+$nodejs$python$rust$golang$julia$haskell$cmd_duration$character"""
+
+[palettes.catppuccin_macchiato]
+blue = "#8aadf4"
+mauve = "#c6a0f6"
+yellow = "#eed49f"
+green = "#a6da95"
+peach = "#f5a97f"
+teal = "#8bd5ca"
+red = "#ed8796"
+
+[directory]
+truncation_length = 2
+truncation_symbol = "…/"
+style = "bold blue"
+
+[git_branch]
+symbol = " "
+format = "[$symbol$branch]($style) "
+truncation_length = 18
+style = "mauve"
+
+[git_status]
+format = "([$all_status$ahead_behind]($style) )"
+style = "yellow"
+
+[nodejs]
+symbol = " "
+format = "[$symbol$version]($style) "
+style = "green"
+
+[python]
+symbol = " "
+format = "[$symbol$version( \\($virtualenv\\))]($style) "
+style = "yellow"
+
+[rust]
+symbol = " "
+format = "[$symbol$version]($style) "
+style = "peach"
+
+[golang]
+symbol = " "
+format = "[$symbol$version]($style) "
+style = "teal"
+
+[julia]
+symbol = " "
+format = "[$symbol$version]($style) "
+style = "mauve"
+
+[haskell]
+symbol = " "
+format = "[$symbol$version]($style) "
+style = "mauve"
+
+[cmd_duration]
+min_time = 2_000
+format = "[󱎫 $duration]($style) "
+style = "peach"
+
+[character]
+success_symbol = "[❯](bold green)"
+error_symbol = "[❯](bold red)"

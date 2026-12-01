@@ -17,6 +17,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
 - mdtsの表示設定
 - miseのツールバージョン設定
+- Starshipのプロンプト設定（`~/.config/starship.toml`）
 - Gitの共有可能な設定
 - ユーザーコマンドとフォント
 
@@ -48,8 +49,9 @@ npx skills add herdrdev/herdr --skill herdr -g
   `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
 - mise・Claude Code・Codex が PATH 上にない場合、それぞれの公式インストーラで導入
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
+- Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
 
-### ツールの導入（mise・gh・Claude Code・Codex）
+### ツールの導入（mise・gh・Starship・Claude Code・Codex）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -58,6 +60,7 @@ npx skills add herdrdev/herdr --skill herdr -g
 | `tools.sh` | 共通処理（取得・実行・後片付け・起動確認） |
 | `mise.sh` | [mise 公式インストーラ](https://mise.jdx.dev/installing-mise.html)（`https://mise.run`） |
 | `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
+| `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 
@@ -123,7 +126,11 @@ mise の shims（`~/.local/share/mise/shims`）と Homebrew の
 shims 経由で gh などの mise 管理ツールを使います。対話シェルでは `mise activate` が
 追加するパスが優先されます。
 zsh は `.zprofile` と `.zshrc`、Bash は `.bash_profile` と `.bashrc` から読み込みます。
-Starship はコマンドが見つかる場合だけシェルに合う初期化を行います。
+Starship は Bash・zsh ともに `mise activate` の後に初期化します。インストール後に新しい
+対話シェルを開くと、Neovim と同じ Catppuccin Macchiato の配色で、ディレクトリと Git の
+情報を上段、言語バージョンと 2 秒以上かかったコマンドの実行時間を入力行に表示します。
+WezTerm 以外の端末では、必要に応じて同梱の FiraCode Nerd Font を端末で選んでください。
+`--skip-tools` でも `~/.config/starship.toml` はリンクされます。
 既存のシェル設定は置き換え前にバックアップされるので、個人設定は必要に応じて戻してください。
 
 インストール完了後は新しいターミナルを開くか、現在のシェルで次を実行してください。
@@ -216,16 +223,12 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 
 ### Mac で環境構築を完結させる修正計画
 
-対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の初期化、
-WezTerm の Windows 専用設定の条件分岐、mise・gh・Claude Code・Codex 本体の自動導入です。
-`.bin/install.sh` は Starship の自動導入と gh 以外の `mise install` の実行までは行いません。
+対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の設定と初期化、
+WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex 本体の自動導入です。
 
-1. Starship が未導入の場合に、[公式インストーラ](https://starship.rs/guide/)を
-   `.bin/install.d/starship.sh` から `~/.local/bin` へ導入する。既存の Homebrew 版があれば
-   再利用する。
-2. `mise install` と Herdr integration を含むセットアップを、明示的なオプションで
+1. `mise install` と Herdr integration を含むセットアップを、明示的なオプションで
    実行できるようにする。
-3. Mac arm64 / Intel と WSL のクリーン環境で、初回導入・再実行・通信失敗時の動作と
+2. Mac arm64 / Intel と WSL のクリーン環境で、初回導入・再実行・通信失敗時の動作と
    `nvim`・`starship`・`codex`・`claude` の起動を確認する。
 
 

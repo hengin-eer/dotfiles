@@ -74,6 +74,7 @@
 !/.config/mise/
 /.config/mise/*
 !/.config/mise/global.toml
+!/.config/starship.toml
 
 !/.config/herdr/
 /.config/herdr/*
