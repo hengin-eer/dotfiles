@@ -10,6 +10,10 @@ _dotfiles_prepend_path() {
 for _dotfiles_bin in /usr/local/bin /usr/local/sbin /opt/homebrew/bin /opt/homebrew/sbin; do
     [ ! -d "$_dotfiles_bin" ] || _dotfiles_prepend_path "$_dotfiles_bin"
 done
+# mise shims: tools from ~/.config/mise/config.toml for shells that do not run
+# `mise activate` (scripts, editors, agents, ssh commands). Interactive shells
+# still activate mise in .bashrc/.zshrc, which puts its install paths first.
+_dotfiles_prepend_path "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 _dotfiles_prepend_path "$HOME/.bin"
 _dotfiles_prepend_path "$HOME/.local/bin"
 export PATH

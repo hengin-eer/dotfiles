@@ -16,13 +16,13 @@ Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
 install mise, Claude Code and Codex with their official installers when they
-are not already on PATH.
+are not already on PATH, and the GitHub CLI (gh) with mise.
 
 Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
       --nvim-version VERSION  Select a checksum-pinned Neovim release
-      --skip-tools   Do not install mise, Claude Code or Codex
+      --skip-tools   Do not install mise, gh, Claude Code or Codex
   -h, --help     Show this help
 EOF
 }
@@ -639,7 +639,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools mise claude codex; do
+for module in tools mise gh claude codex; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -663,14 +663,16 @@ install_neovim
 install_vim_plug
 if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_mise
+    install_gh
     install_claude_code
     install_codex
 else
-    log "Skip tool installation: mise, Claude Code, Codex"
+    log "Skip tool installation: mise, gh, Claude Code, Codex"
 fi
 
 if [ -n "$BACKUP_DIR" ]; then
     log "Backup: $BACKUP_DIR"
 fi
 log "Dotfiles installation completed"
+[ "$INSTALL_TOOLS" -eq 0 ] || print_gh_next_steps
 log "Open a new terminal, or source ~/.config/shell/path.sh to update PATH in this shell"
