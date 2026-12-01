@@ -46,8 +46,9 @@ npx skills add herdrdev/herdr --skill herdr -g
 - `nvim` が PATH 上にない場合、固定バージョンの公式配布を取得・検証して
   `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
 - mise・Claude Code・Codex が PATH 上にない場合、それぞれの公式インストーラで導入
+- GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 
-### ツールの導入（mise・Claude Code・Codex）
+### ツールの導入（mise・gh・Claude Code・Codex）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -55,6 +56,7 @@ npx skills add herdrdev/herdr --skill herdr -g
 | --- | --- |
 | `tools.sh` | 共通処理（取得・実行・後片付け・起動確認） |
 | `mise.sh` | [mise 公式インストーラ](https://mise.jdx.dev/installing-mise.html)（`https://mise.run`） |
+| `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 
@@ -81,13 +83,40 @@ MISE_VERSION=v2026.11.12 CLAUDE_CODE_RELEASE=2.1.323 CODEX_RELEASE=0.171.0 ./.bi
 導入中に中断（`Ctrl+C` や `SIGTERM`）した場合は、実行中のインストーラを止めて
 一時ディレクトリを削除してから終了します。
 
+### GitHub CLI（gh）
+
+gh は mise の aqua registry（`aqua:cli/cli`）から導入するため、Mac と Linux（WSL）で
+同じ手順・同じバージョンになり、sudo も不要です。バージョンは
+`.config/mise/global.toml` で他の mise ツールと一緒に更新します。
+インストーラは `mise install gh` だけを実行し、node などほかのツールは導入しません。
+固定バージョンが導入済みなら何もしません。Homebrew など mise 以外の gh が PATH 上に
+あればそれを使います。
+
+認証情報（`~/.config/gh/hosts.yml`）は管理対象外なので、初回だけ手動でログインします。
+未ログインの場合はインストーラの最後にも次の手順を表示します。
+
+```sh
+gh auth login                  # ブラウザまたはトークンで GitHub にログイン
+GH_PATH=gh gh auth setup-git   # HTTPS の git 操作で gh の認証情報を使う
+```
+
+`gh auth setup-git` は実行中の gh の絶対パスを `~/.gitconfig` の credential helper に
+書き込みます。mise の gh はバージョンごとのディレクトリにあるため、そのままだと gh を
+更新したときに helper が見つからなくなります。`GH_PATH=gh` を付けると
+`!gh auth git-credential` と書き込まれ、PATH（mise shims）から解決されます。
+
 新しいツールを追加するときは、`.bin/install.d/<tool>.sh` に `install_<tool>` 関数を書き、
 `install.sh` のモジュール一覧と呼び出し部分に追加します。
 
 同じ内容のsymlinkは変更しないため、インストーラは再実行できます。
 
-Bash・zsh 共通の `~/.config/shell/path.sh` で `~/.local/bin`、`~/.bin` と
-Homebrew の `/opt/homebrew/{bin,sbin}`・`/usr/local/{bin,sbin}` を PATH に追加します。
+Bash・zsh 共通の `~/.config/shell/path.sh` で `~/.local/bin`、`~/.bin`、
+mise の shims（`~/.local/share/mise/shims`）と Homebrew の
+`/opt/homebrew/{bin,sbin}`・`/usr/local/{bin,sbin}` を PATH に追加します。
+`mise activate` は対話シェルの `.bashrc`・`.zshrc` でしか実行されないため、
+スクリプト・エディタ・エージェント・`ssh host cmd` などの非対話シェルでは
+shims 経由で gh などの mise 管理ツールを使います。対話シェルでは `mise activate` が
+追加するパスが優先されます。
 zsh は `.zprofile` と `.zshrc`、Bash は `.bash_profile` と `.bashrc` から読み込みます。
 Starship はコマンドが見つかる場合だけシェルに合う初期化を行います。
 既存のシェル設定は置き換え前にバックアップされるので、個人設定は必要に応じて戻してください。
@@ -97,7 +126,7 @@ Starship はコマンドが見つかる場合だけシェルに合う初期化�
 
 ```sh
 . ~/.config/shell/path.sh
-command -v nvim starship codex
+command -v nvim starship codex gh
 nvim --version
 ```
 
@@ -158,8 +187,8 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 ### Mac で環境構築を完結させる修正計画
 
 対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の初期化、
-WezTerm の Windows 専用設定の条件分岐、mise・Claude Code・Codex 本体の自動導入です。
-`.bin/install.sh` は Starship の自動導入と `mise install` の実行までは行いません。
+WezTerm の Windows 専用設定の条件分岐、mise・gh・Claude Code・Codex 本体の自動導入です。
+`.bin/install.sh` は Starship の自動導入と gh 以外の `mise install` の実行までは行いません。
 
 1. Starship が未導入の場合に、[公式インストーラ](https://starship.rs/guide/)を
    `.bin/install.d/starship.sh` から `~/.local/bin` へ導入する。既存の Homebrew 版があれば
