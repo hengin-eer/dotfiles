@@ -435,7 +435,7 @@ test_gh_external_and_failures() {
 }
 
 test_starship_install_and_shell_init() {
-    local rc shell
+    local rc shell repo_path
     setup_case
     make_payload nvim-linux-x86_64
     for rc in .bashrc .zshrc; do
@@ -443,7 +443,8 @@ test_starship_install_and_shell_init() {
     done
     NVIM_ARCHIVE="$ARCHIVE" run_installer
     assert_contains "$HOME_DIR/mise.log" "mise install starship"
-    [ "$(readlink "$HOME_DIR/.config/starship.toml")" = "$REPO/.config/starship.toml" ] ||
+    repo_path=$(cd "$REPO" && pwd -P)
+    [ "$(readlink "$HOME_DIR/.config/starship.toml")" = "$repo_path/.config/starship.toml" ] ||
         fail "Starship config does not point to the repository"
     for shell in bash zsh; do
         [ -x "$SYSTEM_BIN/$shell" ] || continue
