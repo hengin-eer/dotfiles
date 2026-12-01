@@ -192,6 +192,8 @@ managed_paths() {
 .editorconfig|.editorconfig
 .gitconfig_shared|.gitconfig_shared
 .vimrc|.vimrc
+.claude/keybindings.json|.claude/keybindings.json
+.claude/statusline.sh|.claude/statusline.sh
 .codex/AGENTS.md|.codex/AGENTS.md
 .codex/rules/herdr-git.rules|.codex/rules/herdr-git.rules
 .bin/git-nlog|.bin/git-nlog
@@ -657,10 +659,14 @@ migrate_legacy_bin
 remove_legacy_link "$HOME/.gitignore" "$DOTDIR/.gitignore"
 remove_legacy_link "$HOME/.tmux.conf" "$DOTDIR/.tmux.conf"
 ensure_git_include
+check_claude_config_dir
 install_managed_paths
 install_fonts
 # Use the repository copy as the installed link does not exist in dry-run mode.
 . "$DOTDIR/.config/shell/path.sh"
+configure_claude_code
+configure_codex_profile
+print_wsl_voice_setup
 install_neovim
 install_vim_plug
 if [ "$INSTALL_TOOLS" -eq 1 ]; then

@@ -7,6 +7,10 @@
 
 CODEX_INSTALLER_URL=${CODEX_INSTALLER_URL:-https://chatgpt.com/codex/install.sh}
 
+configure_codex_profile() {
+    install_writable_config .codex/dotfiles.config.toml cat "$DOTDIR/.codex/dotfiles.config.toml"
+}
+
 install_codex() {
     local bin_dir="$HOME/.local/bin"
 

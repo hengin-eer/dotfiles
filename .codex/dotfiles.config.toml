@@ -1,0 +1,9 @@
+[tui]
+status_line = ["context-used", "five-hour-limit", "weekly-limit", "model-with-reasoning", "current-dir", "git-branch", "used-tokens"]
+status_line_use_colors = true
+
+[tui.keymap.composer]
+submit = ["ctrl-enter", "ctrl-x ctrl-s"]
+
+[tui.keymap.editor]
+insert_newline = ["enter", "shift-enter", "ctrl-j"]

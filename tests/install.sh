@@ -9,6 +9,7 @@ CASE_NUMBER=0
 # XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
 # outside the test HOME.
 unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR
+TEST_JQ=$(command -v jq || true)
 
 # System commands for the installer under test, without the tools it manages.
 # CI images ship some of them (for example /usr/bin/gh on GitHub's Ubuntu
@@ -67,6 +68,8 @@ EOF
         : > "$REPO/$source"
     done
     cp "$DOTDIR/.codex/AGENTS.md" "$REPO/.codex/AGENTS.md"
+    cp "$DOTDIR/.codex/dotfiles.config.toml" "$REPO/.codex/dotfiles.config.toml"
+    cp -R "$DOTDIR/.claude" "$REPO/.claude"
     : > "$REPO/fonts/test.ttf"
     : > "$HOME_DIR/.vim/autoload/plug.vim"
     chmod +x "$REPO/.bin/install.sh"
@@ -223,6 +226,55 @@ test_install_and_rerun() {
     run_installer
     assert_contains "$OUTPUT" "Neovim is available and compatible"
     printf 'ok - verified Neovim installation can be reused on rerun\n'
+}
+
+test_agent_settings() {
+    setup_case
+    make_payload nvim-linux-x86_64
+    mkdir -p "$HOME_DIR/.codex"
+    printf '[projects."/existing"]\ntrust_level = "trusted"\n' > "$HOME_DIR/.codex/config.toml"
+    WSL_DISTRO_NAME=Ubuntu NVIM_ARCHIVE="$ARCHIVE" run_installer --dry-run --skip-tools
+    assert_contains "$OUTPUT" "Apply writable config: $HOME_DIR/.claude/settings.json"
+    assert_contains "$OUTPUT" "WSL voice input requires WSLg"
+    [ ! -e "$HOME_DIR/.claude" ] || fail "dry run created the Claude config directory"
+
+    NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
+    cmp "$REPO/.claude/settings.json" "$HOME_DIR/.claude/settings.json"
+    [ ! -L "$HOME_DIR/.claude/settings.json" ] || fail "Claude settings must be writable locally"
+    for config in .claude/keybindings.json .claude/statusline.sh; do
+        [ -L "$HOME_DIR/$config" ] || fail "expected an individual link for $config"
+    done
+    cmp "$REPO/.codex/dotfiles.config.toml" "$HOME_DIR/.codex/dotfiles.config.toml"
+    [ ! -L "$HOME_DIR/.codex/dotfiles.config.toml" ] || fail "Codex profile must be writable locally"
+    assert_contains "$HOME_DIR/.codex/config.toml" 'trust_level = "trusted"'
+
+    if [ -n "$TEST_JQ" ]; then
+        ln -s "$TEST_JQ" "$MOCK_BIN/jq"
+        printf '{"language":"English","theme":"light","model":"sonnet","env":{"KEEP":"yes"},"statusLine":{"command":"before"}}\n' \
+            > "$HOME_DIR/.claude/settings.json"
+        printf 'history\n' > "$HOME_DIR/.claude/history.jsonl"
+        run_installer --dry-run --skip-tools
+        assert_contains "$OUTPUT" "Merge Claude Code defaults"
+        assert_contains "$HOME_DIR/.claude/settings.json" '"command":"before"'
+        run_installer --skip-tools
+        "$TEST_JQ" -e '
+            .language == "English" and .theme == "light" and .model == "sonnet" and
+            .env.KEEP == "yes" and (.statusLine.command | contains("statusline.sh"))
+        ' "$HOME_DIR/.claude/settings.json" >/dev/null || fail "Claude settings were not merged"
+        assert_contains "$HOME_DIR/.claude/history.jsonl" "history"
+        assert_contains "$HOME_DIR"/.dotbackup/*/.claude/settings.json '"command":"before"'
+        run_installer --skip-tools
+        if grep -F "Apply writable config: $HOME_DIR/.claude/settings.json" "$OUTPUT" >/dev/null; then
+            fail "rerun rewrote unchanged Claude settings"
+        fi
+        printf 'invalid settings\n' > "$HOME_DIR/.claude/settings.json"
+        expect_failure --skip-tools
+        assert_contains "$HOME_DIR/.claude/settings.json" "invalid settings"
+        if compgen -G "$HOME_DIR/.claude/settings.json.*" >/dev/null; then
+            fail "failed merge left a staged settings file"
+        fi
+    fi
+    printf 'ok - Claude Code settings and Codex profile install without replacing app state\n'
 }
 
 test_reject_bad_archives() {
@@ -608,6 +660,7 @@ EOF
 
 test_legacy_migration
 test_install_and_rerun
+test_agent_settings
 test_reject_bad_archives
 test_failed_extract_can_retry
 test_invalid_existing_and_partial

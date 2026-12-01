@@ -104,3 +104,34 @@ verify_tool() {
         die "$name was installed but cannot start: $executable"
     log "$name is available: $executable"
 }
+
+install_writable_config() {
+    local relative_path=$1
+    shift
+    local destination="$HOME/$relative_path"
+    local staged
+
+    if [ "$DRY_RUN" -eq 1 ]; then
+        log "Apply writable config: $destination"
+        return
+    fi
+
+    staged=$(mktemp "$destination.XXXXXX")
+    trap 'rm -f "$staged"' EXIT
+    "$@" > "$staged" || die "could not prepare config: $destination"
+    if [ ! -L "$destination" ] && cmp -s "$destination" "$staged"; then
+        rm -f "$staged"
+    else
+        if [ -f "$destination" ]; then
+            ensure_backup_dir
+            mkdir -p "$BACKUP_DIR/$(dirname "$relative_path")"
+            cp -pL "$destination" "$BACKUP_DIR/$relative_path"
+            log "Back up: $destination -> $BACKUP_DIR/$relative_path"
+        elif [ -e "$destination" ] || [ -L "$destination" ]; then
+            die "expected a readable config file at $destination"
+        fi
+        log "Apply writable config: $destination"
+        mv -f "$staged" "$destination"
+    fi
+    trap - EXIT
+}

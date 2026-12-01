@@ -19,3 +19,9 @@ _dotfiles_prepend_path "$HOME/.local/bin"
 export PATH
 unset _dotfiles_bin
 unset -f _dotfiles_prepend_path
+
+# WSLg normally exports this itself. Restore it in shells that did not inherit it.
+if [ -z "${PULSE_SERVER:-}" ] && [ -S /mnt/wslg/PulseServer ] &&
+    { [ -n "${WSL_DISTRO_NAME:-}" ] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null; }; then
+    export PULSE_SERVER=unix:/mnt/wslg/PulseServer
+fi
