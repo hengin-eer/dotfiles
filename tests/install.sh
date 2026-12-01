@@ -59,6 +59,7 @@ EOF
     : > "$REPO/.config/gh/config.yml"
     : > "$REPO/.config/mdts/config.json"
     : > "$REPO/.config/mise/global.toml"
+    cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
     for source in .bash_aliases .bash_profile .bashrc .zprofile .zshrc \
         .editorconfig .gitconfig_shared .vimrc .codex/AGENTS.md \
         .codex/rules/herdr-git.rules .bin/git-nlog .bin/git-ndiff; do
@@ -123,23 +124,40 @@ EOF
     chmod +x "$MOCK_BIN/curl"
 }
 
-# Offline stand-in for mise. `mise install gh` records the call and creates a
-# runnable gh under the mise data directory; `mise which gh` prints its path.
+# Offline stand-in for mise. Install and which use the same data directory.
 write_fake_mise() {
     cat > "$MOCK_BIN/fake-mise" <<'EOF'
 #!/bin/sh
-gh="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs/gh/bin/gh"
+installs="${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/installs"
+tool=${2:-}
+executable="$installs/$tool/bin/$tool"
 case "$1" in
     --version) printf 'mise\n' ;;
     install)
         printf 'mise %s\n' "$*" >> "$HOME/mise.log"
         [ -z "${FAKE_MISE_FAIL:-}" ] || exit 4
         [ -z "${FAKE_MISE_NO_BIN:-}" ] || exit 0
-        mkdir -p "$(dirname "$gh")"
-        printf '#!/bin/sh\necho gh\n' > "$gh"
-        chmod +x "$gh"
+        mkdir -p "$(dirname "$executable")"
+        if [ "$tool" = starship ]; then
+            cat > "$executable" <<'SCRIPT'
+#!/bin/sh
+case "$1" in
+    --version) echo starship ;;
+    init)
+        [ -f "$HOME/.config/starship.toml" ] || exit 1
+        printf '%s\n' "$2" >> "$HOME/starship-init.log"
         ;;
-    which) [ -x "$gh" ] || exit 1; printf '%s\n' "$gh" ;;
+esac
+SCRIPT
+        else
+            printf '#!/bin/sh\necho gh\n' > "$executable"
+        fi
+        chmod +x "$executable"
+        ;;
+    which) [ -x "$executable" ] || exit 1; printf '%s\n' "$executable" ;;
+    activate)
+        printf 'export PATH="%s/starship/bin:$PATH"\n' "$installs"
+        ;;
 esac
 EOF
     chmod +x "$MOCK_BIN/fake-mise"
@@ -398,7 +416,9 @@ test_gh_external_and_failures() {
     chmod +x "$MOCK_BIN/gh"
     NVIM_ARCHIVE="$ARCHIVE" run_installer
     assert_contains "$OUTPUT" "gh is already available: $MOCK_BIN/gh"
-    [ ! -e "$HOME_DIR/mise.log" ] || fail "mise installed gh although gh was already on PATH"
+    if grep -Fx 'mise install gh' "$HOME_DIR/mise.log" >/dev/null; then
+        fail "mise installed gh although gh was already on PATH"
+    fi
     printf 'ok - a gh on PATH from outside mise is reused\n'
 
     setup_case
@@ -414,6 +434,38 @@ test_gh_external_and_failures() {
     printf 'ok - mise failures for gh stop safely and can be retried\n'
 }
 
+test_starship_install_and_shell_init() {
+    local rc shell
+    setup_case
+    make_payload nvim-linux-x86_64
+    for rc in .bashrc .zshrc; do
+        cp "$DOTDIR/$rc" "$REPO/$rc"
+    done
+    NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$HOME_DIR/mise.log" "mise install starship"
+    [ "$(readlink "$HOME_DIR/.config/starship.toml")" = "$REPO/.config/starship.toml" ] ||
+        fail "Starship config does not point to the repository"
+    for shell in bash zsh; do
+        [ -x "$SYSTEM_BIN/$shell" ] || continue
+        HOME="$HOME_DIR" ZDOTDIR="$HOME_DIR" TERM=dumb PATH="$SYSTEM_BIN" \
+            TEST_BIN="$MOCK_BIN" TEST_SYSTEM_BIN="$SYSTEM_BIN" \
+            "$SYSTEM_BIN/$shell" -ic 'starship --version' > "$OUTPUT" 2>&1 ||
+            fail "$shell could not start Starship"
+        assert_contains "$HOME_DIR/starship-init.log" "$shell"
+    done
+    printf 'ok - mise installs Starship and shell startup initializes it after activation\n'
+
+    # Simulate a command already available via PATH on the next run.
+    ln -s "$HOME_DIR/.local/share/mise/installs/starship/bin/starship" "$MOCK_BIN/starship"
+    : > "$HOME_DIR/mise.log"
+    run_installer
+    assert_contains "$OUTPUT" "starship is already available: $MOCK_BIN/starship"
+    if grep -Fx 'mise install starship' "$HOME_DIR/mise.log" >/dev/null; then
+        fail "mise installed Starship although it was already on PATH"
+    fi
+    printf 'ok - a working Starship on PATH is reused\n'
+}
+
 test_tools_dry_run_and_skip() {
     setup_case
     run_installer --dry-run
@@ -421,6 +473,9 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install claude with the official installer: https://claude.ai/install.sh"
     assert_contains "$OUTPUT" "Install codex with the official installer: https://chatgpt.com/codex/install.sh"
     assert_contains "$OUTPUT" "+ mise install gh"
+    assert_contains "$OUTPUT" "+ mise install starship"
+    assert_contains "$OUTPUT" "Link: $HOME_DIR/.config/starship.toml"
+    [ ! -e "$HOME_DIR/.config/starship.toml" ] || fail "dry-run linked the Starship config"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "dry-run downloaded a tool installer"
     printf 'ok - dry-run reports tool installers without downloading\n'
 
@@ -429,11 +484,12 @@ test_tools_dry_run_and_skip() {
     NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
     assert_contains "$OUTPUT" "Skip tool installation"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded a tool installer"
-    [ ! -e "$HOME_DIR/mise.log" ] || fail "--skip-tools installed gh"
+    [ ! -e "$HOME_DIR/mise.log" ] || fail "--skip-tools ran mise"
+    [ -L "$HOME_DIR/.config/starship.toml" ] || fail "--skip-tools did not link the Starship config"
     if grep -F "gh auth login" "$OUTPUT" >/dev/null; then
         fail "--skip-tools printed gh sign-in steps"
     fi
-    printf 'ok - --skip-tools leaves mise, gh, Claude Code and Codex alone\n'
+    printf 'ok - --skip-tools skips optional tools and still links the Starship config\n'
 }
 
 test_tool_failures() {
@@ -505,5 +561,6 @@ test_dry_run_and_platforms
 test_tools_install_and_rerun
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
+test_starship_install_and_shell_init
 test_tool_failures
 test_tool_interrupt_cleans_up
