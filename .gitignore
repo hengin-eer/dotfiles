@@ -15,12 +15,18 @@
 !/.gitconfig_shared
 !/.tmux.conf
 !/.vimrc
+!/.claude/
+/.claude/*
+!/.claude/settings.json
+!/.claude/keybindings.json
+!/.claude/statusline.sh
 !/.codex/
 /.codex/*
 !/.codex/AGENTS.md
 !/.codex/rules/
 /.codex/rules/*
 !/.codex/rules/herdr-git.rules
+!/.codex/dotfiles.config.toml
 
 # Managed commands
 !/.bin/
@@ -36,6 +42,7 @@
 # Installer regression tests and CI workflow
 !/tests/
 !/tests/install.sh
+!/tests/claude-statusline.sh
 !/.github/
 !/.github/workflows/
 !/.github/workflows/install.yml

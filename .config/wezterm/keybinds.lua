@@ -6,6 +6,8 @@ local act = wezterm.action
 return {
     keys = {
         { key = "Enter", mods = "ALT", action = act.ToggleFullScreen },
+        -- Send Ctrl+Enter distinctly even before extended keys are negotiated.
+        { key = "Enter", mods = "CTRL", action = act.SendString("\x1b[13;5u") },
         { key = "c", mods = "SHIFT|CTRL", action = act.CopyTo("Clipboard") },
         { key = "v", mods = "SHIFT|CTRL", action = act.PasteFrom("Clipboard") },
         { key = "+", mods = "CTRL", action = act.IncreaseFontSize },

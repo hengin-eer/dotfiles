@@ -13,6 +13,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Bash・zsh、Vim、EditorConfig
 - Neovim、WezTerm（端末エミュレーター）
 - Herdr（ターミナルマルチプレクサーとworktree管理）
+- Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
 - mdtsの表示設定
 - miseのツールバージョン設定
@@ -239,6 +240,52 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 コマンド承認ルールは`.codex/rules/herdr-git.rules`で管理し、既存の`default.rules`は変更
 しません。自然言語の共通指示は`.codex/AGENTS.md`から`~/.codex/AGENTS.md`へsymlink
 します。
+
+### Claude Code・Codex CLIの設定
+
+Claude Codeの `keybindings.json` と `statusline.sh` を `~/.claude/` にファイル単位で
+symlinkします。`~/.claude/settings.json` は実ファイルとして配置します。既存の設定が
+ある場合は `jq` で読み込み、言語やテーマ、モデルなどの個人設定を優先しながら
+共有のstatuslineを反映します。更新前の設定は `~/.dotbackup/` に退避します。
+`/model` や `/voice` で保存した設定はHOME側に残ります。
+
+statuslineはペイン幅に合わせて折り返します。コンテキストと5時間・週間枠の使用率、
+セッションの入出力トークン数と推定コストを、Claude Codeから値が渡されたときに表示します。
+`jq` は既存設定の移行とstatuslineの表示に必要です。Ubuntu/Debianでは
+`sudo apt install jq`、macOSでは `brew install jq` で導入できます。
+
+Claude Code v2.1.275以降では、入力欄で `Enter` が改行、`Ctrl+Enter` が送信です。
+WezTermは `Ctrl+Enter` をCSI-uで送ります。端末が修飾付きのEnterを区別できない
+場合は、`Ctrl+X` の後に `Ctrl+S` で送信できます。
+[Claude Codeのキー設定](https://code.claude.com/docs/en/keybindings)
+
+Codex CLIでは `codex --profile dotfiles` で共有のフッター表示とキー設定を使えます。
+同じ改行・送信キーを設定し、フッターはCodex標準の色付き表示を使います。項目・色・
+表示幅はCodex側の描画に従い、Claude Codeと同じ複数行や色のしきい値は設定できません。
+`~/.codex/config.toml` のtrust設定などはCodexが管理します。
+`~/.codex/dotfiles.config.toml` は実ファイルとして配置し、再インストール時に差分が
+あればバックアップしてリポジトリの内容を反映します。
+[Codex CLIの設定レイヤー](https://learn.chatgpt.com/docs/config-file/config-basic)
+
+#### WSL2で音声入力を使う
+
+WSL2とWSLgを使い、Windowsの設定でデスクトップアプリのマイクへのアクセスを許可します。
+Ubuntu/Debianで必要なパッケージは次のコマンドで導入します。インストーラはWSLで
+案内を表示し、パッケージ導入は手動で行います。
+
+```sh
+sudo apt install pulseaudio-utils sox libsox-fmt-pulse libasound2-plugins
+pactl list short sources
+```
+
+WSLgのソケットがあり `PULSE_SERVER` が未設定なら、共通のシェル設定が
+`unix:/mnt/wslg/PulseServer` を補います。録音ソースを確認後、Claude Codeに
+Claude.aiアカウントでサインインして `/voice hold` を実行します。
+対応するCodex CLIビルドでは `/voice` または `F8` で音声会話を開始できます。
+CodexはALSA経由で録音・再生するため、WSLgに接続するPulseAudioプラグインと
+ALSAのデフォルトデバイス設定が必要です。既存のALSA設定は各環境で管理します。
+[Claude Codeの音声入力](https://code.claude.com/docs/en/voice-dictation)、
+[Codex CLIの音声会話](https://learn.chatgpt.com/docs/developer-commands?surface=cli)
 
 ### Claude Code と Neovim の連携
 
