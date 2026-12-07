@@ -241,6 +241,9 @@ case ":$PATH:" in
 esac
 # pnpm end
 
+# Vite+ bin (https://viteplus.dev)
+[ ! -f "$HOME/.config/vite-plus/env" ] || . "$HOME/.config/vite-plus/env"
+
 # Starship prompt
 if command -v starship >/dev/null 2>&1; then
     eval "$(starship init bash)"
