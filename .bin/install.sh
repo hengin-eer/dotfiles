@@ -205,7 +205,6 @@ managed_paths() {
 .config/wezterm|.config/wezterm
 .config/herdr/config.toml|.config/herdr/config.toml
 .config/gh/config.yml|.config/gh/config.yml
-.config/mdts/config.json|.config/mdts/config.json
 .config/mise/global.toml|.config/mise/config.toml
 .config/starship.toml|.config/starship.toml
 EOF

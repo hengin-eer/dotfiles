@@ -67,10 +67,6 @@
 /.config/gh/*
 !/.config/gh/config.yml
 
-!/.config/mdts/
-/.config/mdts/*
-!/.config/mdts/config.json
-
 !/.config/mise/
 /.config/mise/*
 !/.config/mise/global.toml

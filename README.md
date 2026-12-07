@@ -15,7 +15,6 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Herdr（ターミナルマルチプレクサーとworktree管理）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
-- mdtsの表示設定
 - miseのツールバージョン設定
 - Starshipのプロンプト設定（`~/.config/starship.toml`）
 - Gitの共有可能な設定

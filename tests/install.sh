@@ -51,7 +51,7 @@ setup_case() {
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
     mkdir -p "$CASE_ROOT/tmp"
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
-        "$REPO/.config/herdr" "$REPO/.config/gh" "$REPO/.config/mdts" "$REPO/.config/mise"
+        "$REPO/.config/herdr" "$REPO/.config/gh" "$REPO/.config/mise"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
 PATH="$HOME/.local/bin:$HOME/.bin:${TEST_BIN}:${TEST_SYSTEM_BIN}"
 export PATH
@@ -60,7 +60,6 @@ EOF
     : > "$REPO/.config/wezterm/wezterm.lua"
     : > "$REPO/.config/herdr/config.toml"
     : > "$REPO/.config/gh/config.yml"
-    : > "$REPO/.config/mdts/config.json"
     cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
     for source in .bash_aliases .bash_profile .bashrc .zprofile .zshrc \
