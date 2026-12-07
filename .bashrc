@@ -142,8 +142,8 @@ __ssh_agent_env_safe() {
 __ssh_agent_ready() {
     ssh-add -l >/dev/null 2>&1
     case $? in
-        0 | 1) return 0 ;;
-        *) return 1 ;;
+    0 | 1) return 0 ;;
+    *) return 1 ;;
     esac
 }
 
