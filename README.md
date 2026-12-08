@@ -345,6 +345,10 @@ nvim --headless '+Lazy! install' '+qa!'
 nvim
 ```
 
+プラグインのバージョンは固定せず、新しい環境では最新を取得します。lazy.nvim が作る
+`lazy-lock.json` は環境ごとの記録なので、管理対象にしません。特定の版に固定したい
+プラグインは、`.config/nvim/lua/plugins/` の指定に `commit` か `tag` を書きます。
+
 `:ClaudeCode` または `Space a c` で Claude Code を開きます。
 `Space a f` でフォーカス、`Space a b` で現在のファイル追加、ビジュアル選択後の
 `Space a s` で選択範囲の送信、`Space a a` / `Space a d` で変更の採用 / 却下を行います。
