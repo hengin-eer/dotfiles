@@ -4,6 +4,7 @@
 # Repository files
 !/.gitignore
 !/README.md
+!/agent-skills.json
 
 # Shell and editor settings
 !/.bash_aliases
