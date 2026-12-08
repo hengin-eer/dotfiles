@@ -1,5 +1,5 @@
 {
-  "agents": ["claude-code", "codex", "opencode"],
+  "agents": ["claude-code", "codex", "opencode", "antigravity"],
   "sources": [
     { "source": "herdrdev/herdr", "skills": ["herdr"] },
     { "source": "vercel-labs/skills", "skills": ["find-skills"] },

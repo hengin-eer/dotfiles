@@ -355,7 +355,7 @@ CLI が見つからない場合は新しいターミナルを開き、`command -
 
 ```json
 {
-  "agents": ["claude-code", "codex", "opencode"],
+  "agents": ["claude-code", "codex", "opencode", "antigravity"],
   "sources": [
     { "source": "herdrdev/herdr", "skills": ["herdr"] },
     { "source": "owner/repo", "ref": "v1.2.0", "skills": ["pinned-skill"] }
@@ -364,12 +364,13 @@ CLI が見つからない場合は新しいターミナルを開き、`command -
 ```
 
 - `agents`: 導入先のエージェント。値は`npx skills add --help`の`--agent`と同じです
-  （例：Antigravityを追加する場合は`"antigravity"`）。
+  （OpenCodeとCodexは`~/.agents/skills`を共有するため追加の設定は不要です）。
 - `sources`: GitHubの`owner/repo`（またはURL）と、そこから導入するスキル名。
 - `ref`（任意）: タグまたはコミットで固定します。省略すると導入のたびに最新を取得します。
 
 実体は`~/.agents/skills/<name>`に置かれ、Codex・OpenCodeはそこを直接読みます。
-Claude Codeには`~/.claude/skills/<name>`からsymlinkが張られます。
+Claude Codeには`~/.claude/skills/<name>`、Antigravityには`~/.gemini/config/skills/<name>`から
+symlinkが張られます。
 導入結果は`~/.agents/.skill-lock.json`に記録されますが、skills CLIはこのファイルから
 ユーザースコープのスキルを復元できない
 （[vercel-labs/skills#683](https://github.com/vercel-labs/skills/issues/683)）ため、
