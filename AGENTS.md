@@ -18,5 +18,8 @@ CI（`.github/workflows/install.yml`）は `ubuntu-24.04`・`ubuntu-24.04-arm`�
   `managed_paths` の両方に追加します。
 - インストーラを変更したら `bash -n` と `./tests/install.sh` を実行し、
   必要に応じて `tests/install.sh` にテストを追加します。
+- テストで macOS 標準のコマンドをコピーすると、読み取り専用の権限も引き継がれることがあります
+  （`/usr/bin/jq` は 555）。上書きする前に `rm -f` してください。Linux のローカルテストでは
+  気づけないので、CI の macOS の結果まで確認してください。
 - 全環境共通のエージェントスキルは `agent-skills.json` で管理します（README の
   「エージェントスキル」を参照）。
