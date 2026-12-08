@@ -165,6 +165,8 @@ SCRIPT
         elif [ "$tool" = jq ]; then
             [ -z "${FAKE_MISE_JQ_FAIL:-}" ] || exit 4
             grep -Eq '^jq = "[0-9]+\.[0-9]+\.[0-9]+"$' "$HOME/.config/mise/config.toml" || exit 5
+            # macOS ships /usr/bin/jq read-only, so replace rather than overwrite.
+            rm -f "$executable"
             cp "$TEST_JQ" "$executable" || exit 6
         else
             printf '#!/bin/sh\necho gh\n' > "$executable"
