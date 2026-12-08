@@ -4,6 +4,8 @@
 # Repository files
 !/.gitignore
 !/README.md
+!/AGENTS.md
+!/CLAUDE.md
 !/agent-skills.json
 
 # Shell and editor settings
