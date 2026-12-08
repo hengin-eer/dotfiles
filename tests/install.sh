@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship) continue ;; esac
+        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship | node | npx) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -34,7 +34,7 @@ fail() {
     exit 1
 }
 assert_file() { [ -f "$1" ] || fail "expected file: $1"; }
-assert_contains() { grep -F "$2" "$1" >/dev/null || fail "expected '$2' in $1"; }
+assert_contains() { grep -F -e "$2" "$1" >/dev/null || fail "expected '$2' in $1"; }
 
 setup_case() {
     CASE_NUMBER=$((CASE_NUMBER + 1))
@@ -63,6 +63,7 @@ EOF
     : > "$REPO/.config/mdts/config.json"
     cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
+    cp "$DOTDIR/agent-skills.json" "$REPO/agent-skills.json"
     for source in .bash_aliases .bash_profile .bashrc .zprofile .zshrc \
         .editorconfig .gitconfig_shared .vimrc .codex/AGENTS.md \
         .codex/rules/herdr-git.rules .bin/git-nlog .bin/git-ndiff; do
@@ -87,6 +88,8 @@ EOF
     chmod +x "$MOCK_BIN/uname"
     write_mock_curl
     write_fake_mise
+    write_fake_npx
+    cp "$MOCK_BIN/fake-npx" "$MOCK_BIN/npx"
     export TEST_BIN="$MOCK_BIN" TEST_OS=Linux TEST_ARCH=x86_64
 }
 
@@ -171,9 +174,15 @@ case "$1" in
         ;;
 esac
 SCRIPT
+        elif [ "$tool" = node ]; then
+            printf '#!/bin/sh\necho node\n' > "$executable"
+            mkdir -p "$installs/npx/bin"
+            cp "$TEST_BIN/fake-npx" "$installs/npx/bin/npx"
         elif [ "$tool" = jq ]; then
             [ -z "${FAKE_MISE_JQ_FAIL:-}" ] || exit 4
             grep -Eq '^jq = "[0-9]+\.[0-9]+\.[0-9]+"$' "$HOME/.config/mise/config.toml" || exit 5
+            # macOS ships /usr/bin/jq read-only, so replace rather than overwrite.
+            rm -f "$executable"
             cp "$TEST_JQ" "$executable" || exit 6
         else
             printf '#!/bin/sh\necho gh\n' > "$executable"
@@ -187,6 +196,18 @@ SCRIPT
 esac
 EOF
     chmod +x "$MOCK_BIN/fake-mise"
+}
+
+# Offline stand-in for npx running the skills CLI. It records each call and
+# fails for the source named in FAKE_NPX_FAIL_SOURCE.
+write_fake_npx() {
+    cat > "$MOCK_BIN/fake-npx" <<'EOF'
+#!/bin/sh
+[ "${1:-}" != --version ] || { echo 10.0.0; exit 0; }
+printf '%s\n' "$*" >> "$HOME/npx.log"
+case " $* " in *" ${FAKE_NPX_FAIL_SOURCE:-no-such-source} "*) exit 1 ;; esac
+EOF
+    chmod +x "$MOCK_BIN/fake-npx"
 }
 
 make_payload() {
@@ -711,6 +732,60 @@ test_tool_interrupt_cleans_up() {
     printf 'ok - TERM during an official installer exits promptly and cleans staging\n'
 }
 
+test_agent_skills() {
+    local manifest
+    setup_case
+    make_payload nvim-linux-x86_64
+    NVIM_ARCHIVE="$ARCHIVE"; export NVIM_ARCHIVE
+    cat > "$REPO/agent-skills.json" <<'EOF'
+{
+  "agents": ["claude-code", "codex"],
+  "sources": [
+    { "source": "owner/one", "skills": ["alpha", "beta"] },
+    { "source": "owner/two", "ref": "v1.2.0", "skills": ["gamma"] }
+  ]
+}
+EOF
+    FAKE_NPX_FAIL_SOURCE=owner/one run_installer
+    assert_contains "$HOME_DIR/npx.log" \
+        "--yes skills@latest add owner/one --global --yes --agent claude-code --agent codex --skill alpha --skill beta"
+    assert_contains "$HOME_DIR/npx.log" \
+        "--yes skills@latest add owner/two@v1.2.0 --global --yes --agent claude-code --agent codex --skill gamma"
+    assert_contains "$OUTPUT" "could not install agent skills from owner/one"
+    assert_contains "$OUTPUT" "some agent skills were not installed: owner/one"
+    assert_contains "$OUTPUT" "Dotfiles installation completed"
+    printf 'ok - agent skills are installed per source and one failure does not stop the rest\n'
+
+    rm "$MOCK_BIN/npx" "$HOME_DIR/npx.log"
+    run_installer
+    assert_contains "$HOME_DIR/mise.log" "mise install node"
+    assert_contains "$HOME_DIR/npx.log" "add owner/two@v1.2.0"
+    printf 'ok - Node.js comes from mise when npx is not on PATH\n'
+
+    for manifest in \
+        '{"agents": [], "sources": []}' \
+        '{"agents": ["codex"], "sources": [{"source": "owner/one", "skills": []}]}' \
+        '{"agents": ["codex"], "sources": [{"source": "owner/one; rm -rf ~", "skills": ["a"]}]}'; do
+        printf '%s\n' "$manifest" > "$REPO/agent-skills.json"
+        expect_failure
+        assert_contains "$OUTPUT" "invalid agent skills list"
+    done
+    rm "$REPO/agent-skills.json"
+    expect_failure
+    assert_contains "$OUTPUT" "agent skills list not found"
+    unset NVIM_ARCHIVE
+    printf 'ok - a malformed or missing agent skills list stops the installer\n'
+
+    setup_case
+    run_installer --dry-run
+    assert_contains "$OUTPUT" "Install agent skills from agent-skills.json"
+    [ ! -e "$HOME_DIR/npx.log" ] || fail "dry-run ran the skills CLI"
+    make_payload nvim-linux-x86_64
+    NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
+    [ ! -e "$HOME_DIR/npx.log" ] || fail "--skip-tools ran the skills CLI"
+    printf 'ok - dry-run and --skip-tools do not install agent skills\n'
+}
+
 test_wezterm_install_hint() {
     setup_case
     run_installer --dry-run --skip-tools
@@ -834,6 +909,7 @@ test_jq_install_and_merge
 test_starship_install_and_shell_init
 test_tool_failures
 test_tool_interrupt_cleans_up
+test_agent_skills
 test_wezterm_install_hint
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then

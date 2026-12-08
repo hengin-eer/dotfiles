@@ -14,6 +14,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Neovim、WezTerm（端末エミュレーター）
 - Herdr（ターミナルマルチプレクサーとworktree管理）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
+- エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
 - mdtsの表示設定
 - miseのツールバージョン設定
@@ -36,7 +37,6 @@ cd ~/dotfiles
 . ~/.config/shell/path.sh
 mise install
 herdr integration install codex
-npx skills add herdrdev/herdr --skill herdr -g
 ```
 
 インストーラは以下を行います。
@@ -51,6 +51,7 @@ npx skills add herdrdev/herdr --skill herdr -g
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 - jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
+- `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
 ### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex・Antigravity CLI）
 
@@ -66,6 +67,7 @@ npx skills add herdrdev/herdr --skill herdr -g
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 | `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
+| `skills.sh` | `npx skills@latest add -g`（`agent-skills.json` の一覧を導入） |
 
 インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
 そのため通信が途中で切れても、途中までのスクリプトは実行されません。
@@ -240,8 +242,8 @@ WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude 
 
 Herdrはmiseでバージョンを固定してインストールします。Herdrの設定ファイルだけを
 `~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
-Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新し、公式Herdr skillは
-グローバルに追加します。
+Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
+`agent-skills.json`からグローバルに導入します。
 
 WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
 操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
@@ -348,18 +350,42 @@ nvim
 `Space a s` で選択範囲の送信、`Space a a` / `Space a d` で変更の採用 / 却下を行います。
 CLI が見つからない場合は新しいターミナルを開き、`command -v claude` を確認してください。
 
-## Codex personal skills
+## エージェントスキル
 
-Codexスキル本体は別リポジトリの
-[`codex-personal-skills`](https://github.com/hengin-eer/codex-personal-skills)で管理します。
-dotfilesには複製せず、スキルリポジトリのinstallerが`~/.agents/skills`へsymlinkします。
+全環境で共通に使うスキルは`agent-skills.json`に列挙し、インストーラが
+[skills CLI](https://github.com/vercel-labs/skills)（`npx skills`）でユーザースコープへ導入します。
+スキル本体はdotfilesに複製しません。
 
-```sh
-git clone git@github.com:hengin-eer/codex-personal-skills.git ~/projects/codex-personal-skills
-cd ~/projects/codex-personal-skills
-python3 scripts/install_skills.py --dry-run --migrate-legacy
-python3 scripts/install_skills.py --migrate-legacy
+```json
+{
+  "agents": ["claude-code", "codex", "opencode", "antigravity"],
+  "sources": [
+    { "source": "herdrdev/herdr", "skills": ["herdr"] },
+    { "source": "owner/repo", "ref": "v1.2.0", "skills": ["pinned-skill"] }
+  ]
+}
 ```
+
+- `agents`: 導入先のエージェント。値は`npx skills add --help`の`--agent`と同じです
+  （OpenCodeとCodexは`~/.agents/skills`を共有するため追加の設定は不要です）。
+- `sources`: GitHubの`owner/repo`（またはURL）と、そこから導入するスキル名。
+- `ref`（任意）: タグまたはコミットで固定します。省略すると導入のたびに最新を取得します。
+
+実体は`~/.agents/skills/<name>`に置かれ、Codex・OpenCodeはそこを直接読みます。
+Claude Codeには`~/.claude/skills/<name>`、Antigravityには`~/.gemini/config/skills/<name>`から
+symlinkが張られます。
+導入結果は`~/.agents/.skill-lock.json`に記録されますが、skills CLIはこのファイルから
+ユーザースコープのスキルを復元できない
+（[vercel-labs/skills#683](https://github.com/vercel-labs/skills/issues/683)）ため、
+dotfilesでは`agent-skills.json`を正とします。
+
+スキルの追加・削除は`agent-skills.json`を編集してPRで反映します。インストーラを再実行すると
+最新版に更新されます。一覧から外したスキルは自動では消えないため、
+`npx skills remove -g <name>`で削除してください。導入に失敗したソースは警告を出して
+残りを続行します。Node.jsはPATH上の`npx`、なければmiseで導入したものを使います。
+
+旧`codex-personal-skills`のPython installerで作ったsymlinkが`~/.agents/skills`に残っている場合は、
+先に削除してからインストーラを実行してください。
 
 Windowsデスクトップ版をWSLエージェントで使う場合も、WSL側で実行します。反映されない
 場合はデスクトップ版を再起動して新しいチャットを開始してください。
