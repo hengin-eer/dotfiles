@@ -47,12 +47,12 @@ npx skills add herdrdev/herdr --skill herdr -g
 - vim-plugが存在しない場合は公式リポジトリからインストール
 - `nvim` が PATH 上にない場合、固定バージョンの公式配布を取得・検証して
   `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
-- mise・Claude Code・Codex が PATH 上にない場合、それぞれの公式インストーラで導入
+- mise・Claude Code・Codex・Antigravity CLI（`agy`）が PATH 上にない場合、それぞれの公式インストーラで導入
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 - jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
 
-### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex）
+### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex・Antigravity CLI）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -65,6 +65,7 @@ npx skills add herdrdev/herdr --skill herdr -g
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
+| `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
 
 インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
 そのため通信が途中で切れても、途中までのスクリプトは実行されません。
@@ -75,8 +76,10 @@ npx skills add herdrdev/herdr --skill herdr -g
 すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
 場所を示して停止します。jq が起動できない場合は mise での導入を試み、失敗しても警告を出して続行します。
 更新は各ツールの仕組みに任せます
-（Claude Code と Codex は自動更新、mise は `mise self-update`）。
+（Claude Code・Codex・Antigravity CLI は自動更新、mise は `mise self-update`）。
 Codex は呼び出し元の `CODEX_INSTALL_DIR` に関わらず `~/.local/bin` へ導入します。
+Antigravity CLI の公式インストーラは最後にシェル設定を書き換えるため、一時的な HOME で実行し、
+`agy` 本体だけを `~/.local/bin` へ配置します。初回起動時に Google アカウントでサインインしてください。
 
 新規導入時のバージョンは環境変数で指定できます。既に導入済みのツールには適用されません。
 `CLAUDE_CODE_RELEASE` は `stable`（既定）・`latest` のチャネルか、具体的なバージョンです。
@@ -141,7 +144,7 @@ WezTerm 以外の端末では、必要に応じて同梱の FiraCode Nerd Font �
 
 ```sh
 . ~/.config/shell/path.sh
-command -v nvim starship codex gh jq
+command -v nvim starship codex agy gh jq
 nvim --version
 ```
 
@@ -227,7 +230,7 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 ### Mac で環境構築を完結させる修正計画
 
 対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の設定と初期化、
-WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex 本体の自動導入です。
+WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex・Antigravity CLI 本体の自動導入です。
 
 1. `mise install` と Herdr integration を含むセットアップを、明示的なオプションで
    実行できるようにする。

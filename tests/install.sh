@@ -8,7 +8,7 @@ CASE_NUMBER=0
 # Keep every tool's files under the test HOME. GitHub's Ubuntu runners set
 # XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
 # outside the test HOME.
-unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR
+unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR ZDOTDIR
 TEST_JQ=$(command -v jq || true)
 export TEST_JQ
 
@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | jq | mise | claude | codex | nvim | starship) continue ;; esac
+        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -111,8 +111,24 @@ case "$url" in
     https://mise.run) tool=mise ;;
     https://claude.ai/install.sh) tool=claude ;;
     https://chatgpt.com/codex/install.sh) tool=codex ;;
+    https://antigravity.google/cli/install.sh) tool=antigravity ;;
     *) exit 22 ;;
 esac
+if [ "$tool" = antigravity ]; then
+    # Like the official script: install into --dir, then edit shell profiles
+    # found through the environment. The log keeps the caller's HOME.
+    cat > "$output" <<SCRIPT
+#!/bin/sh
+printf 'antigravity args=%s home=%s\\n' "\$*" "\$HOME" >> "$HOME/installers.log"
+mkdir -p "\$2" "\$HOME" "\$ZDOTDIR" "\$XDG_CONFIG_HOME/fish"
+echo 'agy profile edit' >> "\$HOME/.bashrc"
+echo 'agy profile edit' >> "\$ZDOTDIR/.zshrc"
+echo 'agy profile edit' >> "\$XDG_CONFIG_HOME/fish/config.fish"
+printf '#!/bin/sh\\necho agy\\n' > "\$2/agy"
+chmod +x "\$2/agy"
+SCRIPT
+    exit 0
+fi
 cat > "$output" <<SCRIPT
 #!/bin/sh
 printf '$tool args=%s noninteractive=%s path=%s dir=%s\\n' "\$*" \\
@@ -468,6 +484,25 @@ test_tools_install_and_rerun() {
     printf 'ok - mise, gh, Claude Code and Codex are installed once and reused on rerun\n'
 }
 
+test_antigravity_keeps_shell_profiles() {
+    setup_case
+    make_payload nvim-linux-x86_64
+    ZDOTDIR="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" \
+        NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$OUTPUT" "agy is available: $HOME_DIR/.local/bin/agy"
+    assert_contains "$HOME_DIR/installers.log" "antigravity args=--dir $HOME_DIR/.local/bin home=$CASE_ROOT/tmp/dotfiles-antigravity."
+    if grep -r -F 'agy profile edit' "$REPO" "$HOME_DIR/.bashrc" "$HOME_DIR/.zshrc" >/dev/null; then
+        fail "the Antigravity installer edited a managed shell profile"
+    fi
+    [ ! -e "$HOME_DIR/.config/fish" ] || fail "the Antigravity installer wrote to the real config directory"
+    assert_clean_tool_staging
+    : > "$HOME_DIR/curl.log"
+    run_installer
+    assert_contains "$OUTPUT" "agy is already available: $HOME_DIR/.local/bin/agy"
+    [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded an installer again"
+    printf 'ok - Antigravity CLI is installed once without editing shell profiles\n'
+}
+
 test_gh_external_and_failures() {
     setup_case
     make_payload nvim-linux-x86_64
@@ -594,6 +629,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install mise with the official installer: https://mise.run"
     assert_contains "$OUTPUT" "Install claude with the official installer: https://claude.ai/install.sh"
     assert_contains "$OUTPUT" "Install codex with the official installer: https://chatgpt.com/codex/install.sh"
+    assert_contains "$OUTPUT" "Install antigravity with the official installer: https://antigravity.google/cli/install.sh"
     assert_contains "$OUTPUT" "+ mise install gh"
     assert_contains "$OUTPUT" "+ mise install jq"
     assert_contains "$OUTPUT" "+ mise install starship"
@@ -791,6 +827,7 @@ test_failed_extract_can_retry
 test_invalid_existing_and_partial
 test_dry_run_and_platforms
 test_tools_install_and_rerun
+test_antigravity_keeps_shell_profiles
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_jq_install_and_merge
