@@ -14,6 +14,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Neovim、WezTerm（端末エミュレーター）
 - Herdr（ターミナルマルチプレクサーとworktree管理）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
+- エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
 - miseのツールバージョン設定
 - Starshipのプロンプト設定（`~/.config/starship.toml`）
@@ -35,7 +36,6 @@ cd ~/dotfiles
 . ~/.config/shell/path.sh
 mise install
 herdr integration install codex
-npx skills add herdrdev/herdr --skill herdr -g
 ```
 
 インストーラは以下を行います。
@@ -46,12 +46,13 @@ npx skills add herdrdev/herdr --skill herdr -g
 - vim-plugが存在しない場合は公式リポジトリからインストール
 - `nvim` が PATH 上にない場合、固定バージョンの公式配布を取得・検証して
   `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
-- mise・Claude Code・Codex が PATH 上にない場合、それぞれの公式インストーラで導入
+- mise・Claude Code・Codex・Antigravity CLI（`agy`）が PATH 上にない場合、それぞれの公式インストーラで導入
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 - jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
+- `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex）
+### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex・Antigravity CLI）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -64,6 +65,8 @@ npx skills add herdrdev/herdr --skill herdr -g
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
+| `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
+| `skills.sh` | `npx skills@latest add -g`（`agent-skills.json` の一覧を導入） |
 
 インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
 そのため通信が途中で切れても、途中までのスクリプトは実行されません。
@@ -74,8 +77,10 @@ npx skills add herdrdev/herdr --skill herdr -g
 すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
 場所を示して停止します。jq が起動できない場合は mise での導入を試み、失敗しても警告を出して続行します。
 更新は各ツールの仕組みに任せます
-（Claude Code と Codex は自動更新、mise は `mise self-update`）。
+（Claude Code・Codex・Antigravity CLI は自動更新、mise は `mise self-update`）。
 Codex は呼び出し元の `CODEX_INSTALL_DIR` に関わらず `~/.local/bin` へ導入します。
+Antigravity CLI の公式インストーラは最後にシェル設定を書き換えるため、一時的な HOME で実行し、
+`agy` 本体だけを `~/.local/bin` へ配置します。初回起動時に Google アカウントでサインインしてください。
 
 新規導入時のバージョンは環境変数で指定できます。既に導入済みのツールには適用されません。
 `CLAUDE_CODE_RELEASE` は `stable`（既定）・`latest` のチャネルか、具体的なバージョンです。
@@ -140,7 +145,7 @@ WezTerm 以外の端末では、必要に応じて同梱の FiraCode Nerd Font �
 
 ```sh
 . ~/.config/shell/path.sh
-command -v nvim starship codex gh jq
+command -v nvim starship codex agy gh jq
 nvim --version
 ```
 
@@ -226,7 +231,7 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 ### Mac で環境構築を完結させる修正計画
 
 対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の設定と初期化、
-WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex 本体の自動導入です。
+WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex・Antigravity CLI 本体の自動導入です。
 
 1. `mise install` と Herdr integration を含むセットアップを、明示的なオプションで
    実行できるようにする。
@@ -236,8 +241,8 @@ WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude 
 
 Herdrはmiseでバージョンを固定してインストールします。Herdrの設定ファイルだけを
 `~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
-Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新し、公式Herdr skillは
-グローバルに追加します。
+Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
+`agent-skills.json`からグローバルに導入します。
 
 WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
 操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
@@ -339,23 +344,51 @@ nvim --headless '+Lazy! install' '+qa!'
 nvim
 ```
 
+プラグインのバージョンは固定せず、新しい環境では最新を取得します。lazy.nvim が作る
+`lazy-lock.json` は環境ごとの記録なので、管理対象にしません。特定の版に固定したい
+プラグインは、`.config/nvim/lua/plugins/` の指定に `commit` か `tag` を書きます。
+
 `:ClaudeCode` または `Space a c` で Claude Code を開きます。
 `Space a f` でフォーカス、`Space a b` で現在のファイル追加、ビジュアル選択後の
 `Space a s` で選択範囲の送信、`Space a a` / `Space a d` で変更の採用 / 却下を行います。
 CLI が見つからない場合は新しいターミナルを開き、`command -v claude` を確認してください。
 
-## Codex personal skills
+## エージェントスキル
 
-Codexスキル本体は別リポジトリの
-[`codex-personal-skills`](https://github.com/hengin-eer/codex-personal-skills)で管理します。
-dotfilesには複製せず、スキルリポジトリのinstallerが`~/.agents/skills`へsymlinkします。
+全環境で共通に使うスキルは`agent-skills.json`に列挙し、インストーラが
+[skills CLI](https://github.com/vercel-labs/skills)（`npx skills`）でユーザースコープへ導入します。
+スキル本体はdotfilesに複製しません。
 
-```sh
-git clone git@github.com:hengin-eer/codex-personal-skills.git ~/projects/codex-personal-skills
-cd ~/projects/codex-personal-skills
-python3 scripts/install_skills.py --dry-run --migrate-legacy
-python3 scripts/install_skills.py --migrate-legacy
+```json
+{
+  "agents": ["claude-code", "codex", "opencode", "antigravity"],
+  "sources": [
+    { "source": "herdrdev/herdr", "skills": ["herdr"] },
+    { "source": "owner/repo", "ref": "v1.2.0", "skills": ["pinned-skill"] }
+  ]
+}
 ```
+
+- `agents`: 導入先のエージェント。値は`npx skills add --help`の`--agent`と同じです
+  （OpenCodeとCodexは`~/.agents/skills`を共有するため追加の設定は不要です）。
+- `sources`: GitHubの`owner/repo`（またはURL）と、そこから導入するスキル名。
+- `ref`（任意）: タグまたはコミットで固定します。省略すると導入のたびに最新を取得します。
+
+実体は`~/.agents/skills/<name>`に置かれ、Codex・OpenCodeはそこを直接読みます。
+Claude Codeには`~/.claude/skills/<name>`、Antigravityには`~/.gemini/config/skills/<name>`から
+symlinkが張られます。
+導入結果は`~/.agents/.skill-lock.json`に記録されますが、skills CLIはこのファイルから
+ユーザースコープのスキルを復元できない
+（[vercel-labs/skills#683](https://github.com/vercel-labs/skills/issues/683)）ため、
+dotfilesでは`agent-skills.json`を正とします。
+
+スキルの追加・削除は`agent-skills.json`を編集してPRで反映します。インストーラを再実行すると
+最新版に更新されます。一覧から外したスキルは自動では消えないため、
+`npx skills remove -g <name>`で削除してください。導入に失敗したソースは警告を出して
+残りを続行します。Node.jsはPATH上の`npx`、なければmiseで導入したものを使います。
+
+旧`codex-personal-skills`のPython installerで作ったsymlinkが`~/.agents/skills`に残っている場合は、
+先に削除してからインストーラを実行してください。
 
 Windowsデスクトップ版をWSLエージェントで使う場合も、WSL側で実行します。反映されない
 場合はデスクトップ版を再起動して新しいチャットを開始してください。

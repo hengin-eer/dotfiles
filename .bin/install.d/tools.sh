@@ -50,11 +50,14 @@ run_tool_command() {
 #   run_official_installer NAME URL [VAR=VALUE...] -- INTERPRETER [ARGS...]
 #
 # The script is saved before it runs, so a dropped connection never executes
-# a truncated script the way `curl ... | sh` can.
+# a truncated script the way `curl ... | sh` can. In VAR=VALUE, @STAGING@ is
+# replaced with the temporary directory, which is removed after the installer.
 run_official_installer() {
     local name=$1
     local url=$2
     local script
+    local staging='<temporary>'
+    local index
     local -a environment=()
     local -a download=(curl -fsSL --retry 3 --connect-timeout 20 --max-time 120)
 
@@ -67,21 +70,27 @@ run_official_installer() {
     shift
 
     log "Install $name with the official installer: $url"
+    if [ "$DRY_RUN" -eq 0 ]; then
+        TOOL_STAGING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-$name.XXXXXX") ||
+            die "cannot create a temporary directory for the $name installer"
+        trap cleanup_tool_staging EXIT
+        trap 'exit 129' HUP
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        staging=$TOOL_STAGING_DIR
+    fi
+    for ((index = 0; index < ${#environment[@]}; index++)); do
+        environment[index]=${environment[index]//@STAGING@/$staging}
+    done
+
+    script="$staging/install.sh"
     if [ "$DRY_RUN" -eq 1 ]; then
-        print_command "${download[@]}" -o "<temporary>/install.sh" "$url"
+        print_command "${download[@]}" -o "$script" "$url"
         print_command env ${environment[@]+"${environment[@]}"} \
-            "$1" "<temporary>/install.sh" "${@:2}"
+            "$1" "$script" "${@:2}"
         return 0
     fi
 
-    TOOL_STAGING_DIR=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-$name.XXXXXX") ||
-        die "cannot create a temporary directory for the $name installer"
-    trap cleanup_tool_staging EXIT
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-
-    script="$TOOL_STAGING_DIR/install.sh"
     run_tool_command "${download[@]}" -o "$script" "$url" ||
         die "cannot download the $name installer: $url"
     run_tool_command env ${environment[@]+"${environment[@]}"} \

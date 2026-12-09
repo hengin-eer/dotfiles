@@ -15,14 +15,17 @@ usage() {
 Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
-install mise, Claude Code and Codex with their official installers when they
-are not already on PATH, and the GitHub CLI (gh), jq and Starship with mise.
+install mise, Claude Code, Codex and Antigravity CLI (agy) with their official
+installers when they are not already on PATH, and the GitHub CLI (gh), jq and
+Starship with mise. Finally install the agent skills listed in
+agent-skills.json at user scope.
 
 Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
       --nvim-version VERSION  Select a checksum-pinned Neovim release
-      --skip-tools   Do not install mise, gh, jq, Starship, Claude Code or Codex
+      --skip-tools   Do not install mise, gh, jq, Starship, Claude Code, Codex
+                     Antigravity CLI or agent skills
   -h, --help     Show this help
 EOF
 }
@@ -642,7 +645,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools mise gh jq starship claude codex; do
+for module in tools mise gh jq starship claude codex antigravity skills; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -673,8 +676,10 @@ if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_starship
     install_claude_code
     install_codex
+    install_antigravity
+    install_agent_skills
 else
-    log "Skip tool installation: mise, gh, jq, Starship, Claude Code, Codex"
+    log "Skip tool installation: mise, gh, jq, Starship, Claude Code, Codex, Antigravity CLI, agent skills"
 fi
 configure_claude_code
 configure_codex_profile

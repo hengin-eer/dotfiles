@@ -1,0 +1,10 @@
+{
+  "agents": ["claude-code", "codex", "opencode", "antigravity"],
+  "sources": [
+    { "source": "herdrdev/herdr", "skills": ["herdr"] },
+    { "source": "vercel-labs/skills", "skills": ["find-skills"] },
+    { "source": "hengin-eer/codex-personal-skills", "skills": ["gh-personal-pr"] },
+    { "source": "hengin-eer/nutmeg-notion-connect", "skills": ["nutmeg-notion-connect"] },
+    { "source": "hengin-eer/japanese-report-skill", "skills": ["japanese-report-writing"] }
+  ]
+}

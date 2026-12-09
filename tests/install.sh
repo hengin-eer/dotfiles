@@ -8,7 +8,7 @@ CASE_NUMBER=0
 # Keep every tool's files under the test HOME. GitHub's Ubuntu runners set
 # XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
 # outside the test HOME.
-unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR
+unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR ZDOTDIR
 TEST_JQ=$(command -v jq || true)
 export TEST_JQ
 
@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | jq | mise | claude | codex | nvim | starship) continue ;; esac
+        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship | node | npx) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -34,7 +34,7 @@ fail() {
     exit 1
 }
 assert_file() { [ -f "$1" ] || fail "expected file: $1"; }
-assert_contains() { grep -F "$2" "$1" >/dev/null || fail "expected '$2' in $1"; }
+assert_contains() { grep -F -e "$2" "$1" >/dev/null || fail "expected '$2' in $1"; }
 
 setup_case() {
     CASE_NUMBER=$((CASE_NUMBER + 1))
@@ -62,6 +62,7 @@ EOF
     : > "$REPO/.config/gh/config.yml"
     cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
+    cp "$DOTDIR/agent-skills.json" "$REPO/agent-skills.json"
     for source in .bash_aliases .bash_profile .bashrc .zprofile .zshrc \
         .editorconfig .gitconfig_shared .vimrc .codex/AGENTS.md \
         .codex/rules/herdr-git.rules .bin/git-nlog .bin/git-ndiff; do
@@ -86,6 +87,8 @@ EOF
     chmod +x "$MOCK_BIN/uname"
     write_mock_curl
     write_fake_mise
+    write_fake_npx
+    cp "$MOCK_BIN/fake-npx" "$MOCK_BIN/npx"
     export TEST_BIN="$MOCK_BIN" TEST_OS=Linux TEST_ARCH=x86_64
 }
 
@@ -110,8 +113,24 @@ case "$url" in
     https://mise.run) tool=mise ;;
     https://claude.ai/install.sh) tool=claude ;;
     https://chatgpt.com/codex/install.sh) tool=codex ;;
+    https://antigravity.google/cli/install.sh) tool=antigravity ;;
     *) exit 22 ;;
 esac
+if [ "$tool" = antigravity ]; then
+    # Like the official script: install into --dir, then edit shell profiles
+    # found through the environment. The log keeps the caller's HOME.
+    cat > "$output" <<SCRIPT
+#!/bin/sh
+printf 'antigravity args=%s home=%s\\n' "\$*" "\$HOME" >> "$HOME/installers.log"
+mkdir -p "\$2" "\$HOME" "\$ZDOTDIR" "\$XDG_CONFIG_HOME/fish"
+echo 'agy profile edit' >> "\$HOME/.bashrc"
+echo 'agy profile edit' >> "\$ZDOTDIR/.zshrc"
+echo 'agy profile edit' >> "\$XDG_CONFIG_HOME/fish/config.fish"
+printf '#!/bin/sh\\necho agy\\n' > "\$2/agy"
+chmod +x "\$2/agy"
+SCRIPT
+    exit 0
+fi
 cat > "$output" <<SCRIPT
 #!/bin/sh
 printf '$tool args=%s noninteractive=%s path=%s dir=%s\\n' "\$*" \\
@@ -154,9 +173,15 @@ case "$1" in
         ;;
 esac
 SCRIPT
+        elif [ "$tool" = node ]; then
+            printf '#!/bin/sh\necho node\n' > "$executable"
+            mkdir -p "$installs/npx/bin"
+            cp "$TEST_BIN/fake-npx" "$installs/npx/bin/npx"
         elif [ "$tool" = jq ]; then
             [ -z "${FAKE_MISE_JQ_FAIL:-}" ] || exit 4
             grep -Eq '^jq = "[0-9]+\.[0-9]+\.[0-9]+"$' "$HOME/.config/mise/config.toml" || exit 5
+            # macOS ships /usr/bin/jq read-only, so replace rather than overwrite.
+            rm -f "$executable"
             cp "$TEST_JQ" "$executable" || exit 6
         else
             printf '#!/bin/sh\necho gh\n' > "$executable"
@@ -170,6 +195,18 @@ SCRIPT
 esac
 EOF
     chmod +x "$MOCK_BIN/fake-mise"
+}
+
+# Offline stand-in for npx running the skills CLI. It records each call and
+# fails for the source named in FAKE_NPX_FAIL_SOURCE.
+write_fake_npx() {
+    cat > "$MOCK_BIN/fake-npx" <<'EOF'
+#!/bin/sh
+[ "${1:-}" != --version ] || { echo 10.0.0; exit 0; }
+printf '%s\n' "$*" >> "$HOME/npx.log"
+case " $* " in *" ${FAKE_NPX_FAIL_SOURCE:-no-such-source} "*) exit 1 ;; esac
+EOF
+    chmod +x "$MOCK_BIN/fake-npx"
 }
 
 make_payload() {
@@ -467,6 +504,25 @@ test_tools_install_and_rerun() {
     printf 'ok - mise, gh, Claude Code and Codex are installed once and reused on rerun\n'
 }
 
+test_antigravity_keeps_shell_profiles() {
+    setup_case
+    make_payload nvim-linux-x86_64
+    ZDOTDIR="$HOME_DIR" XDG_CONFIG_HOME="$HOME_DIR/.config" \
+        NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$OUTPUT" "agy is available: $HOME_DIR/.local/bin/agy"
+    assert_contains "$HOME_DIR/installers.log" "antigravity args=--dir $HOME_DIR/.local/bin home=$CASE_ROOT/tmp/dotfiles-antigravity."
+    if grep -r -F 'agy profile edit' "$REPO" "$HOME_DIR/.bashrc" "$HOME_DIR/.zshrc" >/dev/null; then
+        fail "the Antigravity installer edited a managed shell profile"
+    fi
+    [ ! -e "$HOME_DIR/.config/fish" ] || fail "the Antigravity installer wrote to the real config directory"
+    assert_clean_tool_staging
+    : > "$HOME_DIR/curl.log"
+    run_installer
+    assert_contains "$OUTPUT" "agy is already available: $HOME_DIR/.local/bin/agy"
+    [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded an installer again"
+    printf 'ok - Antigravity CLI is installed once without editing shell profiles\n'
+}
+
 test_gh_external_and_failures() {
     setup_case
     make_payload nvim-linux-x86_64
@@ -593,6 +649,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install mise with the official installer: https://mise.run"
     assert_contains "$OUTPUT" "Install claude with the official installer: https://claude.ai/install.sh"
     assert_contains "$OUTPUT" "Install codex with the official installer: https://chatgpt.com/codex/install.sh"
+    assert_contains "$OUTPUT" "Install antigravity with the official installer: https://antigravity.google/cli/install.sh"
     assert_contains "$OUTPUT" "+ mise install gh"
     assert_contains "$OUTPUT" "+ mise install jq"
     assert_contains "$OUTPUT" "+ mise install starship"
@@ -672,6 +729,60 @@ test_tool_interrupt_cleans_up() {
     [ "$status" -eq 143 ] || fail "expected exit status 143 on TERM, got $status"
     assert_clean_tool_staging
     printf 'ok - TERM during an official installer exits promptly and cleans staging\n'
+}
+
+test_agent_skills() {
+    local manifest
+    setup_case
+    make_payload nvim-linux-x86_64
+    NVIM_ARCHIVE="$ARCHIVE"; export NVIM_ARCHIVE
+    cat > "$REPO/agent-skills.json" <<'EOF'
+{
+  "agents": ["claude-code", "codex"],
+  "sources": [
+    { "source": "owner/one", "skills": ["alpha", "beta"] },
+    { "source": "owner/two", "ref": "v1.2.0", "skills": ["gamma"] }
+  ]
+}
+EOF
+    FAKE_NPX_FAIL_SOURCE=owner/one run_installer
+    assert_contains "$HOME_DIR/npx.log" \
+        "--yes skills@latest add owner/one --global --yes --agent claude-code --agent codex --skill alpha --skill beta"
+    assert_contains "$HOME_DIR/npx.log" \
+        "--yes skills@latest add owner/two@v1.2.0 --global --yes --agent claude-code --agent codex --skill gamma"
+    assert_contains "$OUTPUT" "could not install agent skills from owner/one"
+    assert_contains "$OUTPUT" "some agent skills were not installed: owner/one"
+    assert_contains "$OUTPUT" "Dotfiles installation completed"
+    printf 'ok - agent skills are installed per source and one failure does not stop the rest\n'
+
+    rm "$MOCK_BIN/npx" "$HOME_DIR/npx.log"
+    run_installer
+    assert_contains "$HOME_DIR/mise.log" "mise install node"
+    assert_contains "$HOME_DIR/npx.log" "add owner/two@v1.2.0"
+    printf 'ok - Node.js comes from mise when npx is not on PATH\n'
+
+    for manifest in \
+        '{"agents": [], "sources": []}' \
+        '{"agents": ["codex"], "sources": [{"source": "owner/one", "skills": []}]}' \
+        '{"agents": ["codex"], "sources": [{"source": "owner/one; rm -rf ~", "skills": ["a"]}]}'; do
+        printf '%s\n' "$manifest" > "$REPO/agent-skills.json"
+        expect_failure
+        assert_contains "$OUTPUT" "invalid agent skills list"
+    done
+    rm "$REPO/agent-skills.json"
+    expect_failure
+    assert_contains "$OUTPUT" "agent skills list not found"
+    unset NVIM_ARCHIVE
+    printf 'ok - a malformed or missing agent skills list stops the installer\n'
+
+    setup_case
+    run_installer --dry-run
+    assert_contains "$OUTPUT" "Install agent skills from agent-skills.json"
+    [ ! -e "$HOME_DIR/npx.log" ] || fail "dry-run ran the skills CLI"
+    make_payload nvim-linux-x86_64
+    NVIM_ARCHIVE="$ARCHIVE" run_installer --skip-tools
+    [ ! -e "$HOME_DIR/npx.log" ] || fail "--skip-tools ran the skills CLI"
+    printf 'ok - dry-run and --skip-tools do not install agent skills\n'
 }
 
 test_wezterm_install_hint() {
@@ -790,12 +901,14 @@ test_failed_extract_can_retry
 test_invalid_existing_and_partial
 test_dry_run_and_platforms
 test_tools_install_and_rerun
+test_antigravity_keeps_shell_profiles
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_jq_install_and_merge
 test_starship_install_and_shell_init
 test_tool_failures
 test_tool_interrupt_cleans_up
+test_agent_skills
 test_wezterm_install_hint
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
