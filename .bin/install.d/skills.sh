@@ -46,7 +46,7 @@ install_agent_skills() {
     local entries
     local agents
     local agent
-    local npx_command="$DOTFILES_NIX_PROFILE/bin/npx"
+    local -a npx_command=("$DOTFILES_NIX_PROFILE/bin/mise" -C "$HOME" exec -- npx)
     local source
     local skill_list
     local skill
@@ -73,8 +73,8 @@ install_agent_skills() {
 $agents
 EOF
 
-    if [ "$DRY_RUN" -eq 0 ] && ! "$npx_command" --version >/dev/null 2>&1; then
-        printf 'warning: npx is not available in the dotfiles Nix profile; skip agent skills\n' >&2
+    if [ "$DRY_RUN" -eq 0 ] && ! "${npx_command[@]}" --version >/dev/null 2>&1; then
+        printf 'warning: mise could not run npx; skip agent skills\n' >&2
         return 0
     fi
 
@@ -86,12 +86,12 @@ EOF
             skill_args+=(--skill "$skill")
         done
         if [ "$DRY_RUN" -eq 1 ]; then
-            print_command "$npx_command" --yes "$SKILLS_CLI" add "$source" \
+            print_command "${npx_command[@]}" --yes "$SKILLS_CLI" add "$source" \
                 --global --yes "${agent_args[@]}" "${skill_args[@]}"
             continue
         fi
         log "Install agent skills: $source ($skill_list)"
-        if ! run_tool_command "$npx_command" --yes "$SKILLS_CLI" add "$source" \
+        if ! run_tool_command "${npx_command[@]}" --yes "$SKILLS_CLI" add "$source" \
             --global --yes "${agent_args[@]}" "${skill_args[@]}" </dev/null; then
             printf 'warning: could not install agent skills from %s\n' "$source" >&2
             failed="$failed $source"

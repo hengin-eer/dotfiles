@@ -1,0 +1,9 @@
+[tools]
+go = "latest"
+# Put the standalone npm ahead of the npm bundled with Node.js.
+"npm:npm" = "12.2.3"
+node = "26.14.0"
+# The old mise on Intel Macs has no pnpm download for it, so use npm.
+"npm:pnpm" = "12.25.1"
+# The macOS standalone asset for this release only supports Apple Silicon.
+"npm:@marp-team/marp-cli" = "4.5.1"

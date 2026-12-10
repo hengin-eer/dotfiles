@@ -14,14 +14,7 @@
       "x86_64-darwin"
     ] (system:
       let
-        isIntelMac = system == "x86_64-darwin";
-        pkgs = (if isIntelMac then nixpkgs-intel-mac else nixpkgs).legacyPackages.${system};
-        # Use the 4.5.1 recipe with the Intel-supported package set. The
-        # upstream macOS standalone binary for this release is arm64-only.
-        marp = if isIntelMac then
-          pkgs.callPackage "${nixpkgs}/pkgs/by-name/ma/marp-cli/package.nix" { }
-        else
-          pkgs.marp-cli;
+        pkgs = (if system == "x86_64-darwin" then nixpkgs-intel-mac else nixpkgs).legacyPackages.${system};
         herdrVersion = "0.9.5";
         herdrAssets = {
           aarch64-linux = {
@@ -63,17 +56,7 @@
       in {
         dotfiles = pkgs.buildEnv {
           name = "dotfiles";
-          paths = with pkgs; [
-            gh
-            go
-            jq
-            nodejs_26 # Includes npm and npx.
-            pnpm_12
-            marp
-            starship
-            herdr
-            neovim
-          ];
+          paths = with pkgs; [ gh jq starship herdr neovim mise ];
         };
       });
   };

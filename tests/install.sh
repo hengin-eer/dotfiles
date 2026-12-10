@@ -17,7 +17,7 @@ CASE_NUMBER=0
 # XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
 # outside the test HOME.
 unset XDG_CACHE_HOME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME NIX_STATE_HOME \
-    GH_CONFIG_DIR MISE_DATA_DIR PNPM_HOME ZDOTDIR GOBIN GOPATH
+    GH_CONFIG_DIR MISE_DATA_DIR MISE_SHIMS_DIR PNPM_HOME ZDOTDIR GOBIN GOPATH
 # Copy a real fixture instead of a mise shim that depends on its original HOME.
 TEST_JQ=
 while IFS= read -r candidate; do
@@ -73,10 +73,11 @@ setup_case() {
     mkdir -p "$CASE_ROOT/tmp"
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
         "$REPO/.config/herdr" "$REPO/.config/gh" "$REPO/.config/mise"
+    cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
 PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
 DOTFILES_NIX_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles"
-PATH="$DOTFILES_NIX_PROFILE/bin:$HOME/.local/bin:$HOME/.bin:$PNPM_HOME/bin:$PNPM_HOME:$HOME/.nix-profile/bin:${TEST_BIN}:${TEST_SYSTEM_BIN}"
+PATH="$DOTFILES_NIX_PROFILE/bin:$HOME/.local/share/mise/shims:$HOME/.local/bin:$HOME/.bin:$PNPM_HOME/bin:$PNPM_HOME:$HOME/.nix-profile/bin:${TEST_BIN}:${TEST_SYSTEM_BIN}"
 export PATH PNPM_HOME
 EOF
     : > "$REPO/.config/nvim/init.lua"
@@ -110,6 +111,7 @@ EOF
     chmod +x "$MOCK_BIN/uname"
     write_mock_curl
     write_fake_nix
+    write_fake_mise
     write_fake_npx
     export TEST_BIN="$MOCK_BIN" TEST_OS=Linux TEST_ARCH=x86_64
     export DOTFILES_SYSTEMD_RUNTIME_DIR="$CASE_ROOT/systemd/system"
@@ -223,9 +225,8 @@ case "$1" in
         mkdir -p "$output/bin"
         rm -f "$output/bin/jq"
         cp "$TEST_JQ" "$output/bin/jq"
-        cp "$TEST_BIN/fake-pnpm" "$output/bin/pnpm"
-        cp "$TEST_BIN/fake-npx" "$output/bin/npx"
-        for tool in node gh nvim; do
+        cp "$TEST_BIN/fake-mise" "$output/bin/mise"
+        for tool in gh nvim; do
             printf '#!/bin/sh\necho %s\n' "$tool" > "$output/bin/$tool"
             chmod +x "$output/bin/$tool"
         done
@@ -249,10 +250,63 @@ if [ "$(readlink "$2" || true)" != "$4" ]; then
     ln -sfn "$4" "$2"
 fi
 EOF
+    chmod +x "$MOCK_BIN/"fake-{nix,nix-env}
+}
+
+write_fake_mise() {
+    cat > "$MOCK_BIN/fake-mise" <<'EOF'
+#!/bin/sh
+set -eu
+bin="$HOME/mise-bin"
+shims="$HOME/.local/share/mise/shims"
+profile="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles/bin"
+case "${0##*/}" in
+    mise) ;;
+    *) exec "$bin/${0##*/}" "$@" ;;
+esac
+case "${1:-}" in
+    --version) echo mise; exit ;;
+    activate)
+        printf '%s\n' "$2" >> "$HOME/mise-activate.log"
+        printf 'export PATH="%s:%s:%s"\n' "${PATH%%:"$shims":*}" "$bin" "${PATH#*:"$shims":}"
+        exit ;;
+esac
+[ "$1" = -C ] && [ "$2" = "$HOME" ] || exit 7
+shift 2
+printf '%s\n' "$*" >> "$HOME/mise.log"
+case "$1" in
+    install)
+        [ -f "$HOME/.config/mise/config.toml" ] && [ "$(command -v mise)" = "$profile/mise" ]
+        [ -z "${FAKE_MISE_FAIL:-}" ] || exit 8
+        mkdir -p "$bin"
+        cp "$TEST_BIN/fake-pnpm" "$bin/pnpm"
+        cp "$TEST_BIN/fake-npx" "$bin/npx"
+        for tool in node npm go marp; do
+            printf '#!/bin/sh\necho %s\n' "$tool" > "$bin/$tool"
+            chmod +x "$bin/$tool"
+        done
+        ;;
+    reshim)
+        mkdir -p "$shims"
+        for tool in node npm npx go pnpm marp; do
+            ln -sf "$profile/mise" "$shims/$tool"
+        done
+        ;;
+    exec)
+        shift
+        [ "$1" = -- ]
+        shift
+        [ "$1" != pnpm ] || [ "$MISE_ACTIVATE_AGGRESSIVE" = 1 ]
+        PATH="$bin:$PATH" exec "$@"
+        ;;
+    *) exit 7 ;;
+esac
+EOF
     cat > "$MOCK_BIN/fake-pnpm" <<'EOF'
 #!/bin/sh
 set -eu
-[ "$(command -v node)" = "${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles/bin/node" ] || exit 7
+if [ "${1:-}" = --version ]; then echo pnpm; exit; fi
+[ "$(command -v node)" = "$HOME/mise-bin/node" ] || exit 7
 [ "$#" -eq 6 ] && [ "$1" = "--config.global-bin-dir=$PNPM_HOME/bin" ] &&
     [ "$2 $3 $4 $5 $6" = '--config.engine-strict=true --config.minimum-release-age-exclude=cf add --global cf@latest' ] || exit 7
 if read -r input; then exit 7; fi
@@ -266,7 +320,7 @@ echo ${FAKE_CF_LATEST:-1.0.0}
 SCRIPT
 chmod +x "$PNPM_HOME/bin/cf"
 EOF
-    chmod +x "$MOCK_BIN/"fake-{nix,nix-env,pnpm}
+    chmod +x "$MOCK_BIN/"fake-{mise,pnpm}
 }
 
 # Offline stand-in for npx running the skills CLI. It records each call and
@@ -306,7 +360,7 @@ test_path_sh() {
         actual=$(HOME="$home" HOMEBREW_PREFIX="$brew" PATH="/usr/bin:/bin:$brew/bin:$home/.local/share/mise/shims" \
             "$(command -v "$shell")" -c 'set -u; . "$1"; . "$1"; printf "%s\n" "$PATH"' \
             "$shell" "$DOTDIR/.config/shell/path.sh")
-        expected="$home/.local/state/nix/profiles/dotfiles/bin:$home/.local/bin:$home/.bin:$home/.local/share/pnpm/bin:$home/.local/share/pnpm:$gnubin:$brew/bin:$brew/sbin"
+        expected="$home/.local/state/nix/profiles/dotfiles/bin:$home/.local/share/mise/shims:$home/.local/bin:$home/.bin:$home/.local/share/pnpm/bin:$home/.local/share/pnpm:$gnubin:$brew/bin:$brew/sbin"
         case "$actual" in
         "$expected:"*) ;;
         *) fail "$shell: unexpected PATH order: $actual" ;;
@@ -353,7 +407,7 @@ test_nix_path_and_certificates() {
             printf "%s\n%s\n%s\n" "$PATH" "$NIX_SSL_CERT_FILE" "$(command -v nix)"
         ' sh "$root/path.sh")
     case "$result" in
-        "$state/nix/profiles/dotfiles/bin:$home/.local/bin:$home/.bin:$root/go/bin:$state/nix/profile/bin:$home/.nix-profile/bin:$root/nix/var/nix/profiles/default/bin:"*":/usr/bin:$os_bin:/bin"$'\n'"$cert"$'\n'"$root/nix/var/nix/profiles/default/bin/nix") ;;
+        "$state/nix/profiles/dotfiles/bin:$home/.local/share/mise/shims:$home/.local/bin:$home/.bin:$root/go/bin:$state/nix/profile/bin:$home/.nix-profile/bin:$root/nix/var/nix/profiles/default/bin:"*":/usr/bin:$os_bin:/bin"$'\n'"$cert"$'\n'"$root/nix/var/nix/profiles/default/bin/nix") ;;
         *) fail "unexpected Nix profile, certificate or PATH: $result" ;;
     esac
     result=$(HOME="$home" XDG_STATE_HOME="$state" GOBIN="$root/go/bin" NIX_SSL_CERT_FILE="$cert" \
@@ -362,19 +416,20 @@ test_nix_path_and_certificates() {
             printf "%s\n%s\n" "$PATH" "$NIX_SSL_CERT_FILE"
         ' sh "$DOTDIR/.config/shell/path.sh")
     case "$result" in
-        "$state/nix/profiles/dotfiles/bin:$home/.local/bin:$home/.bin:$root/go/bin:$state/nix/profile/bin:$home/.nix-profile/bin:"*$'\n'"$cert") ;;
+        "$state/nix/profiles/dotfiles/bin:$home/.local/share/mise/shims:$home/.local/bin:$home/.bin:$root/go/bin:$state/nix/profile/bin:$home/.nix-profile/bin:"*$'\n'"$cert") ;;
         *) fail "real path.sh did not add personal Nix and Go directories or preserve the certificate: $result" ;;
     esac
     printf 'ok - path.sh finds daemon and personal Nix profiles, Go commands and TLS certificates\n'
 }
 
 test_shell_starship_startup() {
-    local bin profile bash_bin zsh_bin inherited login_path
+    local bin profile shims bash_bin zsh_bin inherited login_path check_tools
     setup_case
-    cp "$DOTDIR/.bashrc" "$DOTDIR/.zshrc" "$DOTDIR/.zprofile" "$REPO/"
+    cp "$DOTDIR/.bashrc" "$DOTDIR/.bash_profile" "$DOTDIR/.zshrc" "$DOTDIR/.zprofile" "$REPO/"
     cp "$DOTDIR/.config/shell/path.sh" "$REPO/.config/shell/path.sh"
     run_installer --skip-tools
     profile="$HOME_DIR/.local/state/nix/profiles/dotfiles/bin"
+    shims="$HOME_DIR/.local/share/mise/shims"
     bin="$HOME_DIR/.local/bin"
     mkdir -p "$profile" "$bin" "$HOME_DIR/venv/bin"
     printf '#!/bin/sh\nexit 1\n' > "$bin/ssh-add"
@@ -385,31 +440,44 @@ printf '%s\n' "$2" >> "$HOME/starship-init.log"
 printf '%s\n' 'STARSHIP_INIT_LOADED=yes'
 EOF
     chmod +x "$bin/ssh-add" "$profile/starship"
+    cp "$MOCK_BIN/fake-mise" "$profile/mise"
+    printf '#!/bin/sh\nexit 99\n' > "$bin/mise"
+    printf '#!/bin/sh\necho nix-gh\n' > "$profile/gh"
+    chmod +x "$bin/mise" "$profile/gh"
+    HOME="$HOME_DIR" PATH="$profile:$SYSTEM_BIN" "$profile/mise" -C "$HOME_DIR" install
+    HOME="$HOME_DIR" PATH="$profile:$SYSTEM_BIN" "$profile/mise" -C "$HOME_DIR" reshim
+    ln -s "$bin/mise" "$shims/gh"
+    check_tools='[ "$(gh)" = nix-gh ] && [ "$(mise --version)" = mise ] &&
+        [ "$(node)" = node ] && [ "$(pnpm --version)" = pnpm ] && [ "$(go)" = go ]'
     bash_bin=$(command -v bash)
     HOME="$HOME_DIR" PATH="$SYSTEM_BIN" TERM=dumb \
         "$bash_bin" --noprofile --rcfile "$HOME_DIR/.bashrc" -ic \
-        '[ "$STARSHIP_INIT_LOADED" = yes ] && [ "$EDITOR" = vim ]' >> "$OUTPUT" 2>&1
+        "$check_tools"' && [ "$STARSHIP_INIT_LOADED" = yes ] && [ "$EDITOR" = vim ] && [ "$MISE_ACTIVATE_SHIMS" = false ]' >> "$OUTPUT" 2>&1
     assert_contains "$HOME_DIR/starship-init.log" bash
+    assert_contains "$HOME_DIR/mise-activate.log" bash
+    HOME="$HOME_DIR" PATH="$SYSTEM_BIN" \
+        "$bash_bin" --noprofile --norc -c '. "$HOME/.bash_profile"; '"$check_tools" >> "$OUTPUT" 2>&1
 
     if zsh_bin=$(command -v zsh); then
-        inherited="$HOME_DIR/venv/bin:$profile:$SYSTEM_BIN"
+        inherited="$HOME_DIR/venv/bin:$profile:$shims:$SYSTEM_BIN"
         HOME="$HOME_DIR" ZDOTDIR="$HOME_DIR" PATH="$inherited" TERM=dumb \
-            "$zsh_bin" -ic '[ "$PATH" = "$1" ] && [ "$STARSHIP_INIT_LOADED" = yes ] && [ "$EDITOR" = vim ]' \
-            zsh "$inherited" >> "$OUTPUT" 2>&1
+            "$zsh_bin" -ic "$check_tools"' && [ "${PATH%%:*}" = "$1" ] && [ "$STARSHIP_INIT_LOADED" = yes ] && [ "$MISE_ACTIVATE_SHIMS" = false ]' \
+            zsh "$HOME_DIR/venv/bin" >> "$OUTPUT" 2>&1
         HOME="$HOME_DIR" ZDOTDIR="$HOME_DIR" PATH="$inherited" \
-            "$zsh_bin" -c '[ "$PATH" = "$1" ]' zsh "$inherited" >> "$OUTPUT" 2>&1
+            "$zsh_bin" -c "$check_tools"' && [ "$PATH" = "$1" ]' zsh "$inherited" >> "$OUTPUT" 2>&1
         # Model the order path_helper can leave before the user .zprofile.
         login_path="/usr/bin:/bin:$profile"
         HOME="$HOME_DIR" ZDOTDIR="$HOME_DIR" PATH="$login_path" \
-            "$zsh_bin" -lc '[ "${PATH%%:*}" = "$1" ]' zsh "$profile" >> "$OUTPUT" 2>&1
+            "$zsh_bin" -lc "$check_tools"' && [ "${PATH%%:*}" = "$1" ]' zsh "$profile" >> "$OUTPUT" 2>&1
         # Model another PATH change between login profile and prompt startup.
         mkdir -p "$HOME_DIR/.config/vite-plus"
         printf '%s\n' 'if [[ -o interactive ]]; then export PATH="/usr/bin:/bin:$PATH"; fi' \
             > "$HOME_DIR/.config/vite-plus/env"
         HOME="$HOME_DIR" ZDOTDIR="$HOME_DIR" PATH="$login_path" TERM=dumb \
-            "$zsh_bin" -lic '[ "${PATH%%:*}" = "$1" ] && [ "$STARSHIP_INIT_LOADED" = yes ]' \
+            "$zsh_bin" -lic "$check_tools"' && [ "${PATH%%:*}" = "$1" ] && [ "$STARSHIP_INIT_LOADED" = yes ]' \
             zsh "$profile" >> "$OUTPUT" 2>&1
         assert_contains "$HOME_DIR/starship-init.log" zsh
+        assert_contains "$HOME_DIR/mise-activate.log" zsh
     fi
     printf 'ok - shell startup initializes Starship and restores PATH priority in login zsh\n'
 }
@@ -438,23 +506,25 @@ test_mise_migration() {
     setup_case
     mkdir -p "$HOME_DIR/.config/mise" "$HOME_DIR/.local/bin" "$HOME_DIR/.local/share/mise/installs"
     ln -s "$REPO/.config/mise/global.toml" "$HOME_DIR/.config/mise/config.toml"
-    : > "$HOME_DIR/.local/bin/mise"
+    printf '#!/bin/sh\nexit 99\n' > "$HOME_DIR/.local/bin/mise"
+    chmod +x "$HOME_DIR/.local/bin/mise"
     : > "$HOME_DIR/.local/share/mise/installs/keep"
-    run_installer --dry-run --skip-tools
-    assert_contains "$OUTPUT" "Remove obsolete link: $HOME_DIR/.config/mise/config.toml"
-    [ -L "$HOME_DIR/.config/mise/config.toml" ] || fail "dry-run removed the mise link"
-    run_installer --skip-tools
-    [ ! -L "$HOME_DIR/.config/mise/config.toml" ] || fail "obsolete mise link remains"
+    run_installer
+    [ -L "$HOME_DIR/.config/mise/config.toml" ] || fail "mise config link was not kept"
     assert_file "$HOME_DIR/.local/bin/mise"
     assert_file "$HOME_DIR/.local/share/mise/installs/keep"
+    assert_contains "$HOME_DIR/mise.log" install
+    [ "$(readlink "$HOME_DIR/.local/share/mise/shims/node")" = "$HOME_DIR/.local/state/nix/profiles/dotfiles/bin/mise" ] ||
+        fail "mise shims still target the old binary"
+    rm "$HOME_DIR/.config/mise/config.toml"
     printf 'personal\n' > "$HOME_DIR/.config/mise/config.toml"
     git config --file "$HOME_DIR/.gitconfig" credential.https://github.com.helper \
         "!$HOME_DIR/.local/share/mise/installs/gh/2.0.0/bin/gh auth git-credential"
     run_installer --skip-tools
-    assert_contains "$HOME_DIR/.config/mise/config.toml" personal
+    assert_contains "$HOME_DIR"/.dotbackup/*/.config/mise/config.toml personal
     assert_contains "$OUTPUT" "mise-managed gh credential helper"
     assert_contains "$HOME_DIR/.gitconfig" "/mise/installs/gh/2.0.0/bin/gh"
-    printf 'ok - mise migration removes only the repository-owned config link\n'
+    printf 'ok - mise migration keeps data, prefers Nix mise and warns about old gh credentials\n'
 }
 
 test_nix_bootstrap_modes() {
@@ -686,7 +756,9 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Install antigravity with the official installer: https://antigravity.google/cli/install.sh"
     assert_contains "$OUTPUT" "Install vite-plus with the official installer: https://vite.plus"
     assert_contains "$OUTPUT" "--config.minimum-release-age-exclude=cf add --global cf@latest"
-    assert_contains "$OUTPUT" "env PATH=$HOME_DIR/.local/state/nix/profiles/dotfiles/bin:"
+    assert_contains "$OUTPUT" "$HOME_DIR/.local/state/nix/profiles/dotfiles/bin/mise -C $HOME_DIR install"
+    assert_contains "$OUTPUT" "MISE_ACTIVATE_AGGRESSIVE=1"
+    [ ! -e "$HOME_DIR/mise.log" ] || fail "dry-run ran mise"
     assert_contains "$OUTPUT" "$HOME_DIR/.local/share/pnpm/bin/cf --version"
     assert_contains "$OUTPUT" "Back up: $HOME_DIR/.zshenv -> $HOME_DIR/.dotbackup/"
     assert_contains "$HOME_DIR/.zshenv" "personal zshenv"
@@ -702,6 +774,8 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Skip tool installation"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded a tool installer"
     [ ! -e "$HOME_DIR/profile.log" ] || fail "--skip-tools activated a Nix profile"
+    [ ! -e "$HOME_DIR/mise.log" ] || fail "--skip-tools ran mise"
+    [ -L "$HOME_DIR/.config/mise/config.toml" ] || fail "--skip-tools did not link mise config"
     [ ! -e "$HOME_DIR/pnpm.log" ] || fail "--skip-tools ran pnpm"
     [ -L "$HOME_DIR/.config/starship.toml" ] || fail "--skip-tools did not link the Starship config"
     [ -L "$HOME_DIR/.zshenv" ] || fail "--skip-tools did not link the zsh environment file"
@@ -722,6 +796,9 @@ test_tool_failures() {
     FAKE_INSTALLER_NO_BIN=1 expect_failure
     assert_contains "$OUTPUT" "Nix was installed but is not on PATH"
     assert_clean_tool_staging
+    FAKE_MISE_FAIL=1 expect_failure
+    assert_contains "$OUTPUT" "mise could not install its tools"
+    [ ! -e "$HOME_DIR/pnpm.log" ] || fail "cf ran after mise failed"
     run_installer
     [ -x "$HOME_DIR/.local/bin/codex" ] || fail "retry after installer failure failed"
     printf 'ok - download and installer failures stop safely and can be retried\n'

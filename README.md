@@ -16,7 +16,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
-- CLI のパッケージ一覧と固定バージョン（`flake.nix`・`flake.lock`）
+- ツールの一覧とバージョン（`flake.nix`・`flake.lock`・`.config/mise/global.toml`）
 - Starshipのプロンプト設定（`~/.config/starship.toml`）
 - Gitの共有可能な設定
 - ユーザーコマンドとフォント
@@ -43,45 +43,40 @@ herdr integration install codex
 - 管理対象の設定だけをHOMEへsymlink
 - Linuxでは`~/.local/share/fonts`、macOSでは`~/Library/Fonts`へフォントをsymlink
 - vim-plugが存在しない場合は公式リポジトリからインストール
-- Nix がなければ公式インストーラで導入し、gh、Go、jq、Node.js（npm・npx を含む）、
-  pnpm、Marp CLI、Starship、Herdr、Neovim を専用プロファイルへ導入
+- Nix がなければ公式インストーラで導入し、専用プロファイルを適用してから `mise install` を実行
 - Claude Code・Codex・Antigravity CLI（`agy`）が PATH 上にない場合、それぞれの公式インストーラで導入
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### Nix プロファイル
+### Nix と mise
 
-パッケージは `flake.nix` に宣言し、`flake.lock` で nixpkgs のリビジョンを固定します。
-Linux x86_64 / arm64 と Apple Silicon Mac は nixpkgs 26.11、Intel Mac は
-`nixpkgs-26.05-darwin` を使用します。Herdr 0.9.5 は公式リリースの実行ファイルを
-環境ごとの SHA-256 で固定しています。Marp CLI 4.5.1 は Intel Mac でも使えるよう、
-26.11 のレシピを 26.05 のパッケージセットでビルドします。pnpm は全環境で 12 系を指定します。
+- **Nix** は gh、jq、Starship、Herdr、Neovim、mise 本体を管理します。
+  `flake.lock` は Linux と Apple Silicon Mac に nixpkgs 26.11、Intel Mac に
+  `nixpkgs-26.05-darwin` を指定しています。Herdr は公式配布の SHA-256 を固定しています。
+- **mise** は Go、Node.js、npm、pnpm、Marp CLI を管理します。
+  `.config/mise/global.toml` を `~/.config/mise/config.toml` にリンクします。
+  npm は Node.js 同梱版より先に選ばれるようにします。pnpm と Marp CLI は Intel Mac でも
+  同じ版を使えるよう npm バックエンドを指定します。Go は `latest` を解決します。
 
-Nix が未導入の場合、systemd が動く Linux（WSL2 を含む）と Apple Silicon Mac では
-NixOS 公式インストーラを `--no-confirm --no-modify-profile` で実行します。
-systemd の稼働は `/run/systemd/system` で判定し、systemd がない Linux / WSL2 では
-公式スクリプトのシングルユーザーモードを使います。Intel Mac では Nix 2.35.2 の
-公式スクリプトを `--daemon --yes` で実行します。この版のデーモン導入は
-システム全体のシェル設定を更新することがあります。初回は `/nix` の作成などに
-sudo のパスワード入力を求められる場合があります。TTY なしで新規導入するには、
-パスワード入力なしで sudo を実行できる環境が必要です。
-HOME 内の管理対象シェル設定は `install.sh` がリンクし、既存の `~/.zshenv` や
-`~/.bashrc` などは置き換える前に `~/.dotbackup/<timestamp>/` へ退避します。
+専用プロファイルは `${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles` に作成します。
+再実行で lock に合わせて更新し、以前の世代はロールバックに使えます。
+Nix の experimental features は実行時だけ有効にします。
+mise の shim は専用プロファイルの mise を指すよう再生成します。
+`mise install` に失敗した場合は、原因を表示してセットアップを停止します。
+mise 本体は Nix で更新するため、`mise self-update` は使いません。以前 mise で導入した
+gh・jq・Starship・Herdr は不要になるので、`mise ls` で版を確認して `mise uninstall` で削除できます。
 
-`install.sh` は既定で `~/.local/state/nix/profiles/dotfiles`
-（`XDG_STATE_HOME` が設定されていればその配下）に `nix profile` で導入します。
-再実行するとチェックアウトの lock に合わせてプロファイルを更新します。
-同じ内容なら同じ世代を使い、ビルドに失敗したときは直前のプロファイルが使えます。
-既存の個人用 Nix プロファイルと共存できます。
-`nix-command` と `flakes` は実行時のオプションで有効にします。
-プロファイルへの追加には `nix profile add` を使い、Nix 2.29 以前では
-`nix profile install` を使います。
+Nix の新規導入は systemd が動く Linux / WSL2 と Apple Silicon Mac でデーモン構成、
+systemd がない Linux / WSL2 でシングルユーザー構成を使います。Intel Mac は Nix 2.35.2 の
+デーモン構成を使い、公式スクリプトがシステム全体のシェル設定を更新することがあります。
+デーモン導入の確認は省略します。TTY なしで新規導入するにはパスワードなしで sudo が必要です。
+既存の `~/.zshenv`、`~/.bashrc`、
+mise の設定などはリンク前に `~/.dotbackup/<timestamp>/` へ退避します。
 
-パッケージを更新する場合は `flake.lock` を更新してから再実行します。
-`--dry-run` はダウンロードや更新を行わず、`--skip-tools` は Nix 本体・プロファイルと
-そのほかのオプションツール・スキルの導入を省略します。設定のリンクと vim-plug のセットアップは
-`--skip-tools` でも行います。
+更新するツールに応じて `flake.lock` または mise の設定を更新してから再実行します。
+`--dry-run` は変更の予定を表示します。`--skip-tools` はパッケージとスキルの導入を省略し、
+設定のリンクと vim-plug のセットアップを行います。
 
 ```sh
 nix --extra-experimental-features 'nix-command flakes' flake update
@@ -96,33 +91,16 @@ nix --extra-experimental-features nix-command profile wipe-history --profile "$p
 nix --extra-experimental-features nix-command profile wipe-history --profile "$profile" --older-than 30d
 ```
 
-### mise からの移行
-
-1. リポジトリを更新して `./.bin/install.sh` を実行します。このチェックアウトの
-   旧 `.config/mise/global.toml` を指す `~/.config/mise/config.toml` リンクは
-   再実行時に外れます。個人の mise 設定、mise 本体、インストール済みツールは HOME に残ります。
-2. 新しいターミナルを開き、`command -v node pnpm gh nvim` が専用プロファイルの
-   `bin` を指すことを確認します。共通 PATH から mise の shims を外し、管理対象の
-   Bash・zsh 設定から `mise activate` を除いています。他の起動ファイルにも
-   mise の初期化を追加していた場合は、Nix を優先したいシェルでその記述を外してください。
-3. 旧 Neovim の `~/.local/bin/nvim` リンクや `~/.local/opt/nvim-<platform>/` を
-   整理する場合は、Nix 版の起動確認後に行ってください。旧 `--nvim-version` と
-   `NVIM_VERSION`・`NVIM_ARCHIVE` の代わりに flake でバージョンを管理します。
-   mise で設定されていた `GOBIN` を使っていた場合は、必要な Go コマンドを
-   新しい環境で `go install` してください。共通 PATH 設定は、`GOBIN`、
-   未設定なら `GOPATH/bin`、どちらも未設定なら `~/go/bin` を、ディレクトリが
-   ある場合に追加します。
-
 ### そのほかのツール
 
 Claude Code・Codex・Antigravity CLI（`agy`）は公式インストーラで `~/.local/bin` に
 導入します。導入済みのコマンドは `--version` で起動を確認して再利用します。
 Antigravity CLI は一時 HOME でインストールし、初回起動時に Google アカウントで
 サインインします。Vite+（`vp`）は公式インストーラで `~/.local/share/vite-plus` に
-導入します。Node.js とパッケージマネージャーは Nix で管理し、Vite+ 自体は
+導入します。Node.js とパッケージマネージャーは mise で管理し、Vite+ 自体は
 `vp upgrade` で更新します。
 
-`cf` は専用プロファイルの Node.js と pnpm を使い、毎回 npm の `cf@latest` を
+`cf` は mise 管理の Node.js と pnpm を使い、毎回 npm の `cf@latest` を
 導入します。公開後の待機時間（`minimumReleaseAge`）から `cf` 本体だけを除外します。
 導入や起動確認に失敗した場合は警告を出し、残りのセットアップを続けます。
 コマンドの配置先は `$PNPM_HOME/bin` で、`PNPM_HOME` の既定値は
@@ -152,15 +130,12 @@ HTTPS の remote を使う場合は、`GH_PATH=gh gh auth setup-git` で credent
 
 ### シェルの PATH と起動確認
 
-Bash・zsh は `~/.config/shell/path.sh` を読み込み、Nix の専用プロファイルを
-`~/.local/bin` と `~/.bin` より先に追加します。pnpm のグローバルコマンド、
-個人用の Nix プロファイル、Nix 本体の置き場所、Homebrew も利用できます。
-`NIX_SSL_CERT_FILE` が未設定なら、実在するシステムまたは Nix プロファイルの CA 証明書を探します。
-Homebrew の GNU make があれば
-`make` として優先し、Docker Desktop の `~/.docker/bin` は PATH の末尾に追加します。
-zsh のログインシェルは、macOS の `path_helper` や Nix デーモンの初期化後に専用プロファイルの
-優先順位を戻します。非ログインシェルは `~/.zshenv` から読み込み、専用プロファイルを含む
-PATH を継承した場合は、その順序を保ちます。
+Bash・zsh の共通 PATH は、Nix の専用プロファイル、mise の shims、`~/.local/bin` と
+`~/.bin` の順に並べます。対話シェルでは `mise activate` が有効になり、非対話シェルでは
+shims 経由でツールを使えます。新しい mise が shims を
+Nix より前へ移動しないよう、`MISE_ACTIVATE_SHIMS=false` を指定します。zsh のログイン時は macOS のシステム設定後にこの優先順位を戻し、
+非ログイン時は設定済みの PATH の順序を保ちます。
+
 Bash で起動ファイルを読まず PATH も継承しないスクリプトでは、
 `~/.config/shell/path.sh` を読み込んでください。
 
@@ -168,7 +143,7 @@ Bash で起動ファイルを読まず PATH も継承しないスクリプトで
 
 ```sh
 . ~/.config/shell/path.sh
-command -v nvim starship codex agy gh jq
+command -v mise gh jq nvim node npm pnpm go marp
 nvim --version
 ```
 
@@ -178,7 +153,7 @@ Catppuccin Macchiato 設定を使います。WezTerm 以外の端末では、必
 同梱の FiraCode Nerd Font を選んでください。
 
 回帰テストは `./tests/install.sh` で実行できます。GitHub Actions では macOS arm64 / Intel と
-Linux x86_64 / arm64 上で固定した flake をビルドし、全コマンドの起動と
+Linux x86_64 / arm64 上で flake をビルドし、Nix のコマンドの起動、mise のツールのバージョンと
 Neovim の API・runtime を確認します。
 
 ### WSL から Windows へ WezTerm 設定をコピー
@@ -372,7 +347,7 @@ dotfilesでは`agent-skills.json`を正とします。
 スキルの追加・削除は`agent-skills.json`を編集してPRで反映します。インストーラを再実行すると
 最新版に更新されます。一覧から外したスキルは自動では消えないため、
 `npx skills remove -g <name>`で削除してください。導入に失敗したソースは警告を出して
-残りを続行します。専用 Nix プロファイルの `npx` を使います。
+残りを続行します。mise の `npx` を使います。
 
 旧`codex-personal-skills`のPython installerで作ったsymlinkが`~/.agents/skills`に残っている場合は、
 先に削除してからインストーラを実行してください。

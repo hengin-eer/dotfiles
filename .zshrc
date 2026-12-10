@@ -9,6 +9,12 @@ if [[ -o login ]]; then
     [ ! -f "$HOME/.config/shell/path.sh" ] || . "$HOME/.config/shell/path.sh"
 fi
 
+if command -v mise >/dev/null 2>&1; then
+    # Newer mise would move shims ahead of the Nix profile.
+    export MISE_ACTIVATE_SHIMS=false
+    eval "$(mise activate zsh)"
+fi
+
 if command -v starship >/dev/null 2>&1; then
     eval "$(starship init zsh)"
 fi

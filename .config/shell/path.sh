@@ -44,7 +44,6 @@ fi
 export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
 _dotfiles_prepend_path "$PNPM_HOME"
 _dotfiles_prepend_path "$PNPM_HOME/bin"
-_dotfiles_remove_path "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 # Personal profiles may contain packages even when nix comes from the daemon.
 _dotfiles_nix_state=${NIX_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/nix}
 for _dotfiles_bin in /nix/var/nix/profiles/default/bin \
@@ -62,6 +61,9 @@ _dotfiles_bin=${GOBIN:-${GOPATH:-$HOME/go}/bin}
 [ ! -d "$_dotfiles_bin" ] || _dotfiles_prepend_path "$_dotfiles_bin"
 _dotfiles_prepend_path "$HOME/.bin"
 _dotfiles_prepend_path "$HOME/.local/bin"
+# mise shims for non-interactive shells. They come after the Nix profile so
+# leftover shims of tools now managed by Nix do not shadow it.
+_dotfiles_prepend_path "${MISE_SHIMS_DIR:-${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims}"
 DOTFILES_NIX_PROFILE="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles"
 _dotfiles_prepend_path "$DOTFILES_NIX_PROFILE/bin"
 

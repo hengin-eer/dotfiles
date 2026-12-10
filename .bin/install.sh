@@ -14,14 +14,14 @@ Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
 install the command-line tools pinned in flake.lock into a dedicated Nix
-profile. Install Claude Code, Codex, Antigravity CLI (agy) and Vite+ (vp)
+profile, then install the configured mise tools. Install Claude Code, Codex, Antigravity CLI (agy) and Vite+ (vp)
 with their official installers, update Cloudflare CLI (cf) with pnpm,
 and install the agent skills listed in agent-skills.json.
 
 Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
-      --skip-tools   Skip Nix, the Nix profile, other optional tools and skills
+      --skip-tools   Skip Nix, mise tools, other optional tools and skills
   -h, --help     Show this help
 EOF
 }
@@ -203,6 +203,7 @@ managed_paths() {
 .config/wezterm|.config/wezterm
 .config/herdr/config.toml|.config/herdr/config.toml
 .config/gh/config.yml|.config/gh/config.yml
+.config/mise/global.toml|.config/mise/config.toml
 .config/starship.toml|.config/starship.toml
 EOF
 }
@@ -447,7 +448,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools nix gh jq vite-plus cf claude codex antigravity skills; do
+for module in tools nix mise gh jq vite-plus cf claude codex antigravity skills; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -464,10 +465,6 @@ migrate_legacy_bin
 remove_legacy_link "$HOME/.gitignore" "$DOTDIR/.gitignore"
 remove_legacy_link "$HOME/.tmux.conf" "$DOTDIR/.tmux.conf"
 remove_legacy_link "$HOME/.bin/nvim-versions.tsv" "$DOTDIR/.bin/nvim-versions.tsv"
-# During a dry run, a legacy whole-.config link still points into the repo.
-if [ "$LEGACY_CONFIG" -eq 0 ] || [ "$DRY_RUN" -eq 0 ]; then
-    remove_legacy_link "$HOME/.config/mise/config.toml" "$DOTDIR/.config/mise/global.toml"
-fi
 ensure_git_include
 warn_mise_gh_helper
 check_claude_config_dir
@@ -479,6 +476,7 @@ install_vim_plug
 if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_nix
     install_nix_profile
+    install_mise_tools
     install_vite_plus
     install_cf
     install_claude_code
@@ -486,7 +484,7 @@ if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_antigravity
     install_agent_skills
 else
-    log "Skip tool installation: Nix and its profile, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
+    log "Skip tool installation: Nix and its profile, mise tools, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
 fi
 configure_claude_code
 configure_codex_profile

@@ -29,32 +29,58 @@ jobs:
         with:
           github_access_token: ${{ github.token }}
           install_url: ${{ matrix.os == 'macos-15-intel' && 'https://releases.nixos.org/nix/nix-2.35.2/install' || '' }}
-      - name: Build the locked Nix profile and launch its tools
+      - name: Check the Nix profile and mise tool versions
         shell: bash
+        env:
+          # Avoid GitHub API rate limits while mise resolves releases.
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test_home=$(mktemp -d)
           trap 'rm -rf "$test_home"' EXIT
           export HOME="$test_home" XDG_STATE_HOME="$test_home/.local/state"
+          export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
           DOTDIR=$PWD
           DRY_RUN=0
           log() { printf '%s\n' "$*"; }
           die() { printf 'error: %s\n' "$*" >&2; exit 1; }
           . .bin/install.d/tools.sh
           . .bin/install.d/nix.sh
+          . .bin/install.d/mise.sh
           . .config/shell/path.sh
           (install_nix_profile)
           generation=$(readlink "$DOTFILES_NIX_PROFILE")
           (install_nix_profile)
           test "$(readlink "$DOTFILES_NIX_PROFILE")" = "$generation"
 
-          for tool in gh jq node npm npx pnpm marp starship herdr nvim; do
+          for tool in gh jq starship herdr nvim mise; do
             test "$(command -v "$tool")" = "$DOTFILES_NIX_PROFILE/bin/$tool"
             "$tool" --version
           done
-          test "$(command -v go)" = "$DOTFILES_NIX_PROFILE/bin/go"
-          go version
           nvim --headless -u NONE \
             -c 'lua if type(vim.lsp.enable) ~= "function" then vim.cmd("cquit") end' \
             -c 'lua if #vim.api.nvim_get_runtime_file("doc/options.txt", false) == 0 then vim.cmd("cquit") end' \
             -c 'qa!'
+
+          mkdir -p "$XDG_CONFIG_HOME/mise"
+          ln -s "$DOTDIR/.config/mise/global.toml" "$XDG_CONFIG_HOME/mise/config.toml"
+          (install_mise_tools)
+          cd "$HOME"
+          for tool in node npm npx pnpm go marp; do
+            test "$(command -v "$tool")" = "$XDG_DATA_HOME/mise/shims/$tool"
+          done
+          version() {
+            awk -F ' = "' -v key="$1" '$1 == key { sub(/"$/, "", $2); print $2 }' "$XDG_CONFIG_HOME/mise/config.toml"
+          }
+          test "$(node --version)" = "v$(version node)"
+          test "$(npm --version)" = "$(version '"npm:npm"')"
+          test "$(pnpm --version)" = "$(version '"npm:pnpm"')"
+          npx --version
+          case "$(marp --version)" in
+            "@marp-team/marp-cli v$(version '"npm:@marp-team/marp-cli"') "*) ;;
+            *) exit 1 ;;
+          esac
+          case "$(go version)" in
+            "go version go$(mise current go) "*) ;;
+            *) exit 1 ;;
+          esac
