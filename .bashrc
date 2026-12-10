@@ -142,8 +142,8 @@ __ssh_agent_env_safe() {
 __ssh_agent_ready() {
     ssh-add -l >/dev/null 2>&1
     case $? in
-        0 | 1) return 0 ;;
-        *) return 1 ;;
+    0 | 1) return 0 ;;
+    *) return 1 ;;
     esac
 }
 
@@ -232,6 +232,17 @@ export PATH="$PATH:/usr/local/share/git-core/contrib/diff-highlight"
 if command -v mise >/dev/null 2>&1; then
     eval "$(mise activate bash)"
 fi
+
+# pnpm
+export PNPM_HOME="$HOME/.local/share/pnpm"
+case ":$PATH:" in
+*":$PNPM_HOME:"*) ;;
+*) export PATH="$PNPM_HOME:$PATH" ;;
+esac
+# pnpm end
+
+# Vite+ bin (https://viteplus.dev)
+[ ! -f "$HOME/.config/vite-plus/env" ] || . "$HOME/.config/vite-plus/env"
 
 # Starship prompt
 if command -v starship >/dev/null 2>&1; then
