@@ -32,6 +32,9 @@ done
 if [ -n "$_dotfiles_brew" ]; then
     [ ! -d "$_dotfiles_brew/sbin" ] || _dotfiles_prepend_path "$_dotfiles_brew/sbin"
     _dotfiles_prepend_path "$_dotfiles_brew/bin"
+    # Homebrew installs GNU make as `gmake`; gnubin exposes it as `make`.
+    [ ! -d "$_dotfiles_brew/opt/make/libexec/gnubin" ] ||
+        _dotfiles_prepend_path "$_dotfiles_brew/opt/make/libexec/gnubin"
 fi
 # mise shims: tools from ~/.config/mise/config.toml for shells that do not run
 # `mise activate` (scripts, editors, agents, ssh commands). Interactive shells
