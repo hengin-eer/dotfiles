@@ -267,6 +267,39 @@ assert_clean_staging() {
     fi
 }
 
+test_path_sh() {
+    local root="$TEST_ROOT/path-sh"
+    local home="$root/home"
+    local brew="$root/brew"
+    local gnubin="$brew/opt/make/libexec/gnubin"
+    local shell actual expected
+
+    mkdir -p "$home/.docker/bin" "$brew/bin" "$brew/sbin" "$gnubin"
+    printf '#!/bin/sh\n' > "$brew/bin/brew"
+    chmod +x "$brew/bin/brew"
+
+    for shell in sh bash zsh; do
+        command -v "$shell" >/dev/null 2>&1 || continue
+        # Start with Homebrew at the end, as macOS path_helper can leave it, and
+        # source twice to check that nothing is duplicated.
+        actual=$(HOME="$home" HOMEBREW_PREFIX="$brew" PATH="/usr/bin:/bin:$brew/bin" \
+            "$(command -v "$shell")" -c 'set -u; . "$1"; . "$1"; printf "%s\n" "$PATH"' \
+            "$shell" "$DOTDIR/.config/shell/path.sh")
+        expected="$home/.local/bin:$home/.bin:$home/.local/share/mise/shims:$gnubin:$brew/bin:$brew/sbin"
+        case "$actual" in
+        "$expected:"*) ;;
+        *) fail "$shell: unexpected PATH order: $actual" ;;
+        esac
+        case "$actual" in
+        *":/usr/bin:/bin:$home/.docker/bin") ;;
+        *) fail "$shell: Docker directory was not appended once: $actual" ;;
+        esac
+        [ "$(printf '%s\n' "$actual" | tr ':' '\n' | grep -cFx "$brew/bin")" -eq 1 ] ||
+            fail "$shell: duplicated Homebrew entry: $actual"
+    done
+    printf 'ok - path.sh prioritizes Homebrew and GNU make and stays idempotent\n'
+}
+
 test_legacy_migration() {
     setup_case
     make_payload nvim-linux-x86_64
@@ -961,6 +994,7 @@ EOF
     printf 'ok - WSL WezTerm sync resolves paths, previews, confirms, backs up and preserves local files\n'
 }
 
+test_path_sh
 test_legacy_migration
 test_install_and_rerun
 test_agent_settings
