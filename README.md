@@ -143,8 +143,11 @@ gh を更新すると helper が見つからなくなります。`GH_PATH=gh` �
 同じ内容のsymlinkは変更しないため、インストーラは再実行できます。
 
 Bash・zsh 共通の `~/.config/shell/path.sh` で `~/.local/bin`、`~/.bin`、
-mise の shims（`~/.local/share/mise/shims`）と Homebrew の
-`/opt/homebrew/{bin,sbin}`・`/usr/local/{bin,sbin}` を PATH に追加します。
+mise の shims（`~/.local/share/mise/shims`）、`/usr/local/{bin,sbin}` と Homebrew の
+`bin`・`sbin` を PATH の先頭側に追加します。Homebrew は `HOMEBREW_PREFIX`、`/opt/homebrew`、
+`/usr/local`、Linuxbrew の順に探し、すでに PATH の後ろにある場合も前に移動します。
+Homebrew で `make` を導入していれば、GNU make を `make` として使います。
+Docker Desktop の `~/.docker/bin` があれば PATH の末尾に追加します。
 `mise activate` は対話シェルの `.bashrc`・`.zshrc` でしか実行されないため、
 スクリプト・エディタ・エージェント・`ssh host cmd` などの非対話シェルでは
 shims 経由で gh などの mise 管理ツールを使います。対話シェルでは `mise activate` が
