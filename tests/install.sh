@@ -8,7 +8,7 @@ CASE_NUMBER=0
 # Keep every tool's files under the test HOME. GitHub's Ubuntu runners set
 # XDG_CONFIG_HOME, which would make the installer look for gh's hosts.yml
 # outside the test HOME.
-unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR ZDOTDIR
+unset XDG_CONFIG_HOME XDG_DATA_HOME GH_CONFIG_DIR MISE_DATA_DIR PNPM_HOME ZDOTDIR
 TEST_JQ=$(command -v jq || true)
 export TEST_JQ
 
@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | go | jq | mise | claude | codex | agy | nvim | starship | vp | node | npx) continue ;; esac
+        case "$name" in gh | go | jq | mise | claude | codex | agy | nvim | starship | vp | node | npx | cf | pnpm) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -53,8 +53,9 @@ setup_case() {
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
         "$REPO/.config/herdr" "$REPO/.config/gh" "$REPO/.config/mise"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
-PATH="$HOME/.local/bin:$HOME/.bin:${TEST_BIN}:${TEST_SYSTEM_BIN}"
-export PATH
+PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
+PATH="$HOME/.local/bin:$HOME/.bin:$PNPM_HOME/bin:$PNPM_HOME:${TEST_BIN}:${TEST_SYSTEM_BIN}"
+export PATH PNPM_HOME
 EOF
     : > "$REPO/.config/nvim/init.lua"
     : > "$REPO/.config/wezterm/wezterm.lua"
@@ -170,6 +171,30 @@ tool=${2:-}
 executable="$installs/$tool/bin/$tool"
 case "$1" in
     --version) printf 'mise\n' ;;
+    -C)
+        [ "$2" = "$HOME" ] || exit 7
+        shift 2
+        if [ "$*" = 'install node pnpm' ]; then
+            exec "$0" "$@"
+        fi
+        [ "${MISE_ACTIVATE_AGGRESSIVE:-}" = 1 ] &&
+            [ "$1 $2 $3 $4" = 'exec node pnpm --' ] &&
+            [ -x "$installs/node/bin/node" ] || exit 7
+        shift 4
+        if [ "$1" = "$PNPM_HOME/bin/cf" ] && [ "$2" = '--version' ]; then
+            printf '%s\n' "$*" >> "$HOME/cf-check.log"
+            exec "$@"
+        fi
+        [ "$#" -eq 7 ] && [ "$1" = pnpm ] &&
+            [ "$2" = "--config.global-bin-dir=$PNPM_HOME/bin" ] &&
+            [ "$3 $4 $5 $6 $7" = '--config.engine-strict=true --config.minimum-release-age-exclude=cf add --global cf@latest' ] || exit 7
+        if read -r input; then exit 7; fi
+        printf '%s\n' "$*" >> "$HOME/pnpm.log"
+        [ -z "${FAKE_PNPM_FAIL:-}" ] || exit 8
+        mkdir -p "$PNPM_HOME/bin"
+        printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "${FAKE_CF_LATEST:-1.0.0}" > "$PNPM_HOME/bin/cf"
+        chmod +x "$PNPM_HOME/bin/cf"
+        ;;
     install)
         printf 'mise %s\n' "$*" >> "$HOME/mise.log"
         [ -z "${FAKE_MISE_FAIL:-}" ] || exit 4
@@ -285,7 +310,7 @@ test_path_sh() {
         actual=$(HOME="$home" HOMEBREW_PREFIX="$brew" PATH="/usr/bin:/bin:$brew/bin" \
             "$(command -v "$shell")" -c 'set -u; . "$1"; . "$1"; printf "%s\n" "$PATH"' \
             "$shell" "$DOTDIR/.config/shell/path.sh")
-        expected="$home/.local/bin:$home/.bin:$home/.local/share/mise/shims:$gnubin:$brew/bin:$brew/sbin"
+        expected="$home/.local/bin:$home/.bin:$home/.local/share/mise/shims:$home/.local/share/pnpm/bin:$home/.local/share/pnpm:$gnubin:$brew/bin:$brew/sbin"
         case "$actual" in
         "$expected:"*) ;;
         *) fail "$shell: unexpected PATH order: $actual" ;;
@@ -590,6 +615,47 @@ test_vite_plus_install_and_rerun() {
     printf 'ok - Vite+ is installed once without editing shell profiles or managing Node.js\n'
 }
 
+test_cf_install_and_update() {
+    local pnpm_home bin_dir shell
+    setup_case
+    make_payload nvim-linux-x86_64
+    pnpm_home="$HOME_DIR/custom pnpm"
+    bin_dir="$pnpm_home/bin"
+    PNPM_HOME="$pnpm_home" NVIM_ARCHIVE="$ARCHIVE" run_installer <<<"installer stdin"
+    assert_contains "$HOME_DIR/mise.log" "mise install node pnpm"
+    assert_contains "$HOME_DIR/cf-check.log" "$bin_dir/cf --version"
+    assert_contains "$OUTPUT" "cf is available: $bin_dir/cf"
+    [ "$("$bin_dir/cf" --version)" = 1.0.0 ] || fail "cf was not installed"
+
+    PNPM_HOME="$pnpm_home" FAKE_CF_LATEST=1.1.0 run_installer
+    [ "$(grep -cF 'add --global cf@latest' "$HOME_DIR/pnpm.log")" -eq 2 ] ||
+        fail "the installer did not request cf@latest on both runs"
+    for shell in sh bash zsh; do
+        command -v "$shell" >/dev/null 2>&1 || continue
+        HOME="$HOME_DIR" PNPM_HOME="$pnpm_home" PATH=/usr/bin:/bin "$(command -v "$shell")" -c '
+            . "$1"
+            [ "$PNPM_HOME" = "$2" ] && [ "$(command -v cf)" = "$2/bin/cf" ] && [ "$(cf --version)" = 1.1.0 ]
+        ' "$shell" "$DOTDIR/.config/shell/path.sh" "$pnpm_home" || fail "$shell cannot run cf from the custom PNPM_HOME"
+    done
+    printf 'ok - cf follows the latest tag on rerun and is executable from the shared PATH\n'
+}
+
+test_cf_failure_continues() {
+    local tool
+    setup_case
+    make_payload nvim-linux-x86_64
+    FAKE_PNPM_FAIL=1 NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$OUTPUT" "warning: pnpm could not install or update cf@latest; continuing"
+    for tool in claude codex agy; do
+        [ -x "$HOME_DIR/.local/bin/$tool" ] || fail "$tool was skipped after pnpm failed"
+    done
+    assert_file "$HOME_DIR/npx.log"
+    assert_file "$HOME_DIR/.claude/settings.json"
+    assert_file "$HOME_DIR/.codex/dotfiles.config.toml"
+    assert_contains "$OUTPUT" "Dotfiles installation completed"
+    printf 'ok - a failed cf install warns and the rest of the setup runs\n'
+}
+
 test_gh_external_and_failures() {
     setup_case
     make_payload nvim-linux-x86_64
@@ -754,6 +820,9 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "+ mise install starship"
     assert_contains "$OUTPUT" "+ mise install go"
     assert_contains "$OUTPUT" "Install vite-plus with the official installer: https://vite.plus"
+    assert_contains "$OUTPUT" "install node pnpm"
+    assert_contains "$OUTPUT" "--config.minimum-release-age-exclude=cf add --global cf@latest"
+    [ ! -e "$HOME_DIR/pnpm.log" ] || fail "dry-run ran pnpm"
     assert_contains "$OUTPUT" "Link: $HOME_DIR/.config/starship.toml"
     [ ! -e "$HOME_DIR/.config/starship.toml" ] || fail "dry-run linked the Starship config"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "dry-run downloaded a tool installer"
@@ -765,6 +834,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "Skip tool installation"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded a tool installer"
     [ ! -e "$HOME_DIR/mise.log" ] || fail "--skip-tools ran mise"
+    [ ! -e "$HOME_DIR/pnpm.log" ] || fail "--skip-tools ran pnpm"
     [ -L "$HOME_DIR/.config/starship.toml" ] || fail "--skip-tools did not link the Starship config"
     if grep -F "gh auth login" "$OUTPUT" >/dev/null; then
         fail "--skip-tools printed gh sign-in steps"
@@ -1005,6 +1075,8 @@ test_dry_run_and_platforms
 test_tools_install_and_rerun
 test_antigravity_keeps_shell_profiles
 test_vite_plus_install_and_rerun
+test_cf_install_and_update
+test_cf_failure_continues
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_jq_install_and_merge

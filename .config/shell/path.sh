@@ -36,6 +36,10 @@ if [ -n "$_dotfiles_brew" ]; then
     [ ! -d "$_dotfiles_brew/opt/make/libexec/gnubin" ] ||
         _dotfiles_prepend_path "$_dotfiles_brew/opt/make/libexec/gnubin"
 fi
+# pnpm 12 puts global executables in bin/. Keep the older location available.
+export PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
+_dotfiles_prepend_path "$PNPM_HOME"
+_dotfiles_prepend_path "$PNPM_HOME/bin"
 # mise shims: tools from ~/.config/mise/config.toml for shells that do not run
 # `mise activate` (scripts, editors, agents, ssh commands). Interactive shells
 # still activate mise in .bashrc/.zshrc, which puts its install paths first.
