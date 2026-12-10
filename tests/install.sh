@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship | vp | node | npx) continue ;; esac
+        case "$name" in gh | go | jq | mise | claude | codex | agy | nvim | starship | vp | node | npx) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -186,6 +186,8 @@ case "$1" in
         ;;
 esac
 SCRIPT
+        elif [ "$tool" = go ]; then
+            printf '#!/bin/sh\n[ "$1" = version ]\n' > "$executable"
         elif [ "$tool" = node ]; then
             printf '#!/bin/sh\necho node\n' > "$executable"
             mkdir -p "$installs/npx/bin"
@@ -675,6 +677,38 @@ test_starship_install_and_shell_init() {
     printf 'ok - a working Starship on PATH is reused\n'
 }
 
+test_go_install_and_external() {
+    local executable
+    setup_case
+    make_payload nvim-linux-x86_64
+    executable="$HOME_DIR/.local/share/mise/installs/go/bin/go"
+    NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$HOME_DIR/.config/mise/config.toml" 'go = "latest"'
+    assert_contains "$HOME_DIR/mise.log" "mise install go"
+    assert_contains "$OUTPUT" "go is available: $executable"
+
+    # A mise-managed go on PATH still goes through mise to pick up new releases.
+    : > "$HOME_DIR/mise.log"
+    SYSTEM_BIN="${executable%/*}:$SYSTEM_BIN" run_installer
+    assert_contains "$HOME_DIR/mise.log" "mise install go"
+    printf 'ok - mise installs the latest Go and is asked again on rerun\n'
+
+    printf '#!/bin/sh\n[ "$1" = version ]\n' > "$MOCK_BIN/go"
+    chmod +x "$MOCK_BIN/go"
+    : > "$HOME_DIR/mise.log"
+    run_installer
+    assert_contains "$OUTPUT" "go is already available: $MOCK_BIN/go"
+    if grep -Fx 'mise install go' "$HOME_DIR/mise.log" >/dev/null; then
+        fail "mise installed Go although go was already on PATH"
+    fi
+    printf 'ok - a go on PATH from outside mise is reused\n'
+
+    printf '#!/bin/sh\nexit 1\n' > "$MOCK_BIN/go"
+    expect_failure
+    assert_contains "$OUTPUT" "go is on PATH but cannot start: $MOCK_BIN/go"
+    printf 'ok - a go that cannot start is reported instead of reused\n'
+}
+
 test_tools_dry_run_and_skip() {
     setup_case
     run_installer --dry-run
@@ -685,6 +719,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "+ mise install gh"
     assert_contains "$OUTPUT" "+ mise install jq"
     assert_contains "$OUTPUT" "+ mise install starship"
+    assert_contains "$OUTPUT" "+ mise install go"
     assert_contains "$OUTPUT" "Install vite-plus with the official installer: https://vite.plus"
     assert_contains "$OUTPUT" "Link: $HOME_DIR/.config/starship.toml"
     [ ! -e "$HOME_DIR/.config/starship.toml" ] || fail "dry-run linked the Starship config"
@@ -940,6 +975,7 @@ test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_jq_install_and_merge
 test_starship_install_and_shell_init
+test_go_install_and_external
 test_tool_failures
 test_tool_interrupt_cleans_up
 test_agent_skills
