@@ -50,10 +50,11 @@ herdr integration install codex
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 - jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
+- 最新版の Go を mise で導入（mise 以外の `go` が PATH 上にあれば再利用）
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### ツールの導入（mise・gh・jq・Starship・Vite+・Claude Code・Codex・Antigravity CLI）
+### ツールの導入（mise・gh・jq・Starship・Go・Vite+・Claude Code・Codex・Antigravity CLI）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -64,6 +65,7 @@ herdr integration install codex
 | `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
 | `jq.sh` | `mise install jq`（バージョンは `.config/mise/global.toml` で固定） |
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
+| `go.sh` | `mise install go`（`.config/mise/global.toml` で `latest` を指定） |
 | `vite-plus.sh` | [Vite+ 公式インストーラ](https://viteplus.dev/guide/)（`https://vite.plus`） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
@@ -98,6 +100,16 @@ MISE_VERSION=v2026.11.12 CLAUDE_CODE_RELEASE=2.1.323 CODEX_RELEASE=0.171.0 VP_VE
 インストーラスクリプトの取得には接続 20 秒・全体 120 秒のタイムアウトがあります。
 導入中に中断（`Ctrl+C` や `SIGTERM`）した場合は、実行中のインストーラを止めて
 一時ディレクトリを削除してから終了します。
+
+### Go
+
+Go はほかの mise ツールと違い、バージョンを固定せず `latest` を指定しています。
+インストーラを再実行すると、新しいリリースがあれば追加で導入します。Go だけを更新する場合は
+`mise install go` を実行します。Homebrew など mise 以外の `go` が PATH 上にあればそれを使い、
+mise では導入しません。
+
+mise は `GOBIN` を Go のバージョンごとのディレクトリに設定します。そのため Go が新しい
+バージョンに切り替わった後は、`go install` で入れたコマンドを入れ直してください。
 
 ### GitHub CLI（gh）
 
