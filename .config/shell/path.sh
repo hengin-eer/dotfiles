@@ -15,10 +15,24 @@ _dotfiles_prepend_path() {
     unset _dotfiles_p
 }
 
-# Homebrew: Apple Silicon and Intel installations (also non-login shells).
-for _dotfiles_bin in /usr/local/sbin /usr/local/bin /opt/homebrew/sbin /opt/homebrew/bin; do
+# Locate Homebrew without running `brew` (it may not be on PATH yet, and forking is slow).
+_dotfiles_brew=
+for _dotfiles_bin in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local \
+    /home/linuxbrew/.linuxbrew "$HOME/.linuxbrew"; do
+    if [ -n "$_dotfiles_bin" ] && [ -x "$_dotfiles_bin/bin/brew" ]; then
+        _dotfiles_brew=$_dotfiles_bin
+        break
+    fi
+done
+
+# Prepended in reverse order: the last one ends up first.
+for _dotfiles_bin in /usr/local/sbin /usr/local/bin; do
     [ ! -d "$_dotfiles_bin" ] || _dotfiles_prepend_path "$_dotfiles_bin"
 done
+if [ -n "$_dotfiles_brew" ]; then
+    [ ! -d "$_dotfiles_brew/sbin" ] || _dotfiles_prepend_path "$_dotfiles_brew/sbin"
+    _dotfiles_prepend_path "$_dotfiles_brew/bin"
+fi
 # mise shims: tools from ~/.config/mise/config.toml for shells that do not run
 # `mise activate` (scripts, editors, agents, ssh commands). Interactive shells
 # still activate mise in .bashrc/.zshrc, which puts its install paths first.
@@ -28,7 +42,7 @@ _dotfiles_prepend_path "$HOME/.local/bin"
 export PATH
 # Forget cached command locations (e.g. /usr/bin/make) when re-sourced interactively.
 hash -r 2>/dev/null || :
-unset _dotfiles_bin
+unset _dotfiles_bin _dotfiles_brew
 unset -f _dotfiles_prepend_path
 
 # WSLg normally exports this itself. Restore it in shells that did not inherit it.
