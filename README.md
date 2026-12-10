@@ -16,7 +16,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
-- miseのツールバージョン設定
+- CLI のパッケージ一覧と固定バージョン（`flake.nix`・`flake.lock`）
 - Starshipのプロンプト設定（`~/.config/starship.toml`）
 - Gitの共有可能な設定
 - ユーザーコマンドとフォント
@@ -34,7 +34,6 @@ cd ~/dotfiles
 ./.bin/install.sh --dry-run
 ./.bin/install.sh
 . ~/.config/shell/path.sh
-mise install
 herdr integration install codex
 ```
 
@@ -44,90 +43,96 @@ herdr integration install codex
 - 管理対象の設定だけをHOMEへsymlink
 - Linuxでは`~/.local/share/fonts`、macOSでは`~/Library/Fonts`へフォントをsymlink
 - vim-plugが存在しない場合は公式リポジトリからインストール
-- `nvim` が PATH 上にない場合、固定バージョンの公式配布を取得・検証して
-  `~/.local/opt/nvim-<platform>/` に配置し、`~/.local/bin/nvim` を symlink
-- mise・Claude Code・Codex・Antigravity CLI（`agy`）が PATH 上にない場合、それぞれの公式インストーラで導入
-- GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
-- jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
-- Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
-- 最新版の Go を mise で導入（mise 以外の `go` が PATH 上にあれば再利用）
+- Nix がなければ公式インストーラで導入し、gh、Go、jq、Node.js（npm・npx を含む）、
+  pnpm、Marp CLI、Starship、Herdr、Neovim を専用プロファイルへ導入
+- Claude Code・Codex・Antigravity CLI（`agy`）が PATH 上にない場合、それぞれの公式インストーラで導入
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### ツールの導入（mise・gh・jq・Starship・Go・Vite+・cf・Claude Code・Codex・Antigravity CLI）
+### Nix プロファイル
 
-各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
+パッケージは `flake.nix` に宣言し、`flake.lock` で nixpkgs のリビジョンを固定します。
+Linux x86_64 / arm64 と Apple Silicon Mac は nixpkgs 26.11、Intel Mac は
+`nixpkgs-26.05-darwin` を使用します。Herdr 0.9.5 は公式リリースの実行ファイルを
+環境ごとの SHA-256 で固定しています。Marp CLI 4.5.1 は Intel Mac でも使えるよう、
+26.11 のレシピを 26.05 のパッケージセットでビルドします。pnpm は全環境で 12 系を指定します。
 
-| ファイル | 内容 |
-| --- | --- |
-| `tools.sh` | 共通処理（取得・実行・後片付け・起動確認） |
-| `mise.sh` | [mise 公式インストーラ](https://mise.jdx.dev/installing-mise.html)（`https://mise.run`） |
-| `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
-| `jq.sh` | `mise install jq`（バージョンは `.config/mise/global.toml` で固定） |
-| `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
-| `go.sh` | `mise install go`（`.config/mise/global.toml` で `latest` を指定） |
-| `vite-plus.sh` | [Vite+ 公式インストーラ](https://viteplus.dev/guide/)（`https://vite.plus`） |
-| `cf.sh` | mise 管理の Node.js と pnpm で、npm の `latest` タグが指すバージョンをグローバルに導入 |
-| `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
-| `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
-| `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
-| `skills.sh` | `npx skills@latest add -g`（`agent-skills.json` の一覧を導入） |
+Nix が未導入の場合、systemd が動く Linux（WSL2 を含む）と Apple Silicon Mac では
+NixOS 公式インストーラを `--no-confirm --no-modify-profile` で実行します。
+systemd の稼働は `/run/systemd/system` で判定し、systemd がない Linux / WSL2 では
+公式スクリプトのシングルユーザーモードを使います。Intel Mac では Nix 2.35.2 の
+公式スクリプトを `--daemon --yes` で実行します。この版のデーモン導入は
+システム全体のシェル設定を更新することがあります。初回は `/nix` の作成などに
+sudo のパスワード入力を求められる場合があります。TTY なしで新規導入するには、
+パスワード入力なしで sudo を実行できる環境が必要です。
+HOME 内の管理対象シェル設定は `install.sh` がリンクし、既存の `~/.zshenv` や
+`~/.bashrc` などは置き換える前に `~/.dotbackup/<timestamp>/` へ退避します。
 
-インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
-そのため通信が途中で切れても、途中までのスクリプトは実行されません。
-公式インストーラを使うツールは、Vite+ を除いて `~/.local/bin` に配置します。この場所は先に読み込む `path.sh` で PATH に
-入っているため、各インストーラが `.zshrc` などの管理ファイルへ PATH 設定を追記することは
-ありません。導入後は `--version` で起動を確認します。
+`install.sh` は既定で `~/.local/state/nix/profiles/dotfiles`
+（`XDG_STATE_HOME` が設定されていればその配下）に `nix profile` で導入します。
+再実行するとチェックアウトの lock に合わせてプロファイルを更新します。
+同じ内容なら同じ世代を使い、ビルドに失敗したときは直前のプロファイルが使えます。
+既存の個人用 Nix プロファイルと共存できます。
+`nix-command` と `flakes` は実行時のオプションで有効にします。
+プロファイルへの追加には `nix profile add` を使い、Nix 2.29 以前では
+`nix profile install` を使います。
 
-公式インストーラを使うツールは、すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
-場所を示して停止します。jq が起動できない場合は mise での導入を試み、失敗しても警告を出して続行します。
-更新は各ツールの仕組みに任せます
-（Claude Code・Codex・Antigravity CLI は自動更新、mise は `mise self-update`）。
-Codex は呼び出し元の `CODEX_INSTALL_DIR` に関わらず `~/.local/bin` へ導入します。
-Antigravity CLI の公式インストーラは最後にシェル設定を書き換えるため、一時的な HOME で実行し、
-`agy` 本体だけを `~/.local/bin` へ配置します。初回起動時に Google アカウントでサインインしてください。
-Vite+ は `~/.local/share/vite-plus` へ配置し、Bash・zsh の設定が `~/.config/vite-plus/env` を
-読み込みます。インストーラによるシェル設定の書き換えは無効にし、Node.js とパッケージマネージャーは
-引き続き mise で管理します。更新は `vp upgrade` です。
-
-`cf` は `mise install node pnpm` で用意した Node.js と pnpm で、毎回 `cf@latest` を導入します。
-Vite+ のグローバル導入は専用の Node.js を用意するため、`cf` には pnpm を使います。
-公開直後の最新版を導入できるように、pnpm の公開後の待機時間（`minimumReleaseAge`）から
-`cf` 本体だけを除外します。依存パッケージには待機時間が適用されます。導入や起動確認に失敗した
-場合は警告を出し、残りのセットアップを続けます。
-コマンドの配置先は `$PNPM_HOME/bin` で、`PNPM_HOME` の既定値は `~/.local/share/pnpm` です。
-
-新規導入時のバージョンは環境変数で指定できます。既に導入済みのツールには適用されません。
-`CLAUDE_CODE_RELEASE` は `stable`（既定）・`latest` のチャネルか、具体的なバージョンです。
+パッケージを更新する場合は `flake.lock` を更新してから再実行します。
+`--dry-run` はダウンロードや更新を行わず、`--skip-tools` は Nix 本体・プロファイルと
+そのほかのオプションツール・スキルの導入を省略します。設定のリンクと vim-plug のセットアップは
+`--skip-tools` でも行います。
 
 ```sh
-MISE_VERSION=v2026.11.12 CLAUDE_CODE_RELEASE=2.1.323 CODEX_RELEASE=0.171.0 VP_VERSION=1.10.0 ./.bin/install.sh
-./.bin/install.sh --skip-tools   # ツール導入を行わない
+nix --extra-experimental-features 'nix-command flakes' flake update
+./.bin/install.sh
 ```
 
-インストーラスクリプトの取得には接続 20 秒・全体 120 秒のタイムアウトがあります。
-導入中に中断（`Ctrl+C` や `SIGTERM`）した場合は、実行中のインストーラを止めて
-一時ディレクトリを削除してから終了します。
+古い世代を整理する場合は、削除対象を確認してから実行します。削除した世代には戻せなくなります。
 
-### Go
+```sh
+profile="${XDG_STATE_HOME:-$HOME/.local/state}/nix/profiles/dotfiles"
+nix --extra-experimental-features nix-command profile wipe-history --profile "$profile" --older-than 30d --dry-run
+nix --extra-experimental-features nix-command profile wipe-history --profile "$profile" --older-than 30d
+```
 
-Go はほかの mise ツールと違い、バージョンを固定せず `latest` を指定しています。
-インストーラを再実行すると、新しいリリースがあれば追加で導入します。Go だけを更新する場合は
-`mise install go` を実行します。Homebrew など mise 以外の `go` が PATH 上にあればそれを使い、
-mise では導入しません。
+### mise からの移行
 
-mise は `GOBIN` を Go のバージョンごとのディレクトリに設定します。そのため Go が新しい
-バージョンに切り替わった後は、`go install` で入れたコマンドを入れ直してください。
+1. リポジトリを更新して `./.bin/install.sh` を実行します。このチェックアウトの
+   旧 `.config/mise/global.toml` を指す `~/.config/mise/config.toml` リンクは
+   再実行時に外れます。個人の mise 設定、mise 本体、インストール済みツールは HOME に残ります。
+2. 新しいターミナルを開き、`command -v node pnpm gh nvim` が専用プロファイルの
+   `bin` を指すことを確認します。共通 PATH から mise の shims を外し、管理対象の
+   Bash・zsh 設定から `mise activate` を除いています。他の起動ファイルにも
+   mise の初期化を追加していた場合は、Nix を優先したいシェルでその記述を外してください。
+3. 旧 Neovim の `~/.local/bin/nvim` リンクや `~/.local/opt/nvim-<platform>/` を
+   整理する場合は、Nix 版の起動確認後に行ってください。旧 `--nvim-version` と
+   `NVIM_VERSION`・`NVIM_ARCHIVE` の代わりに flake でバージョンを管理します。
+   mise で設定されていた `GOBIN` を使っていた場合は、必要な Go コマンドを
+   新しい環境で `go install` してください。共通 PATH 設定は、`GOBIN`、
+   未設定なら `GOPATH/bin`、どちらも未設定なら `~/go/bin` を、ディレクトリが
+   ある場合に追加します。
+
+### そのほかのツール
+
+Claude Code・Codex・Antigravity CLI（`agy`）は公式インストーラで `~/.local/bin` に
+導入します。導入済みのコマンドは `--version` で起動を確認して再利用します。
+Antigravity CLI は一時 HOME でインストールし、初回起動時に Google アカウントで
+サインインします。Vite+（`vp`）は公式インストーラで `~/.local/share/vite-plus` に
+導入します。Node.js とパッケージマネージャーは Nix で管理し、Vite+ 自体は
+`vp upgrade` で更新します。
+
+`cf` は専用プロファイルの Node.js と pnpm を使い、毎回 npm の `cf@latest` を
+導入します。公開後の待機時間（`minimumReleaseAge`）から `cf` 本体だけを除外します。
+導入や起動確認に失敗した場合は警告を出し、残りのセットアップを続けます。
+コマンドの配置先は `$PNPM_HOME/bin` で、`PNPM_HOME` の既定値は
+`~/.local/share/pnpm` です。
+
+公式インストーラは一時ディレクトリに保存し、ダウンロードが完了してから実行します。
+新規導入時は `CLAUDE_CODE_RELEASE`（既定は `stable`）、`CODEX_RELEASE`、
+`VP_VERSION` でバージョンを指定できます。
 
 ### GitHub CLI（gh）
-
-gh は mise の aqua registry（`aqua:cli/cli`）から導入するため、Mac と Linux（WSL）で
-同じ手順・同じバージョンになり、sudo も不要です。バージョンは
-`.config/mise/global.toml` で他の mise ツールと一緒に更新します。
-gh の導入処理では `mise install gh` を実行します。Node.js と pnpm は `cf` の導入処理で用意します。
-固定バージョンが導入済みなら何もしません。Homebrew など mise 以外の gh が PATH 上に
-あればそれを使います。
 
 認証情報（`~/.config/gh/hosts.yml`）は管理対象外なので、初回だけ手動でログインします。
 未ログインの場合はインストーラの最後にも案内を表示します。
@@ -140,40 +145,26 @@ git の通信は SSH を前提とし、`.config/gh/config.yml` の `git_protocol
 そのため `gh repo clone` や `gh pr checkout` も SSH の remote を使い、git の
 credential helper の設定は不要です。
 
-HTTPS の remote を使う場合だけ、`GH_PATH=gh gh auth setup-git` で gh を git の
-credential helper に設定します。素の `gh auth setup-git` は実行中の gh の絶対パスを
-`~/.gitconfig` に書き込みますが、mise の gh はバージョンごとのディレクトリにあるため、
-gh を更新すると helper が見つからなくなります。`GH_PATH=gh` を付けると
-`!gh auth git-credential` と書き込まれ、PATH（mise shims）から解決されます。
+HTTPS の remote を使う場合は、`GH_PATH=gh gh auth setup-git` で credential helper を
+設定すると、プロファイルを更新しても PATH から `gh` を解決できます。
+インストーラは `~/.gitconfig` に mise 配下の `gh` を指す helper があれば警告します。
+既存の helper は同じコマンドで更新できます。
 
-新しいツールを追加するときは、`.bin/install.d/<tool>.sh` に `install_<tool>` 関数を書き、
-`install.sh` のモジュール一覧と呼び出し部分に追加します。
+### シェルの PATH と起動確認
 
-同じ内容のsymlinkは変更しないため、インストーラは再実行できます。
+Bash・zsh は `~/.config/shell/path.sh` を読み込み、Nix の専用プロファイルを
+`~/.local/bin` と `~/.bin` より先に追加します。pnpm のグローバルコマンド、
+個人用の Nix プロファイル、Nix 本体の置き場所、Homebrew も利用できます。
+`NIX_SSL_CERT_FILE` が未設定なら、実在するシステムまたは Nix プロファイルの CA 証明書を探します。
+Homebrew の GNU make があれば
+`make` として優先し、Docker Desktop の `~/.docker/bin` は PATH の末尾に追加します。
+zsh のログインシェルは、macOS の `path_helper` や Nix デーモンの初期化後に専用プロファイルの
+優先順位を戻します。非ログインシェルは `~/.zshenv` から読み込み、専用プロファイルを含む
+PATH を継承した場合は、その順序を保ちます。
+Bash で起動ファイルを読まず PATH も継承しないスクリプトでは、
+`~/.config/shell/path.sh` を読み込んでください。
 
-Bash・zsh 共通の `~/.config/shell/path.sh` で `~/.local/bin`、`~/.bin`、
-mise の shims（`~/.local/share/mise/shims`）、`/usr/local/{bin,sbin}` と Homebrew の
-`bin`・`sbin` を PATH の先頭側に追加します。Homebrew は `HOMEBREW_PREFIX`、`/opt/homebrew`、
-`/usr/local`、Linuxbrew の順に探し、すでに PATH の後ろにある場合も前に移動します。
-Homebrew で `make` を導入していれば、GNU make を `make` として使います。
-Docker Desktop の `~/.docker/bin` があれば PATH の末尾に追加します。
-`mise activate` は対話シェルの `.bashrc`・`.zshrc` でしか実行されないため、
-スクリプト・エディタ・エージェント・`ssh host cmd` などの非対話シェルでは
-shims 経由で gh などの mise 管理ツールを使います。対話シェルでは `mise activate` が
-追加するパスが優先されます。
-zsh は `.zprofile` と `.zshrc`、Bash は `.bash_profile` と `.bashrc` から読み込みます。
-`cf` を含む pnpm のグローバルコマンドは、`~/.local/bin`、`~/.bin`、mise の shims に続き、
-Homebrew や `/usr/local/bin` より先に検索されます。
-ログインシェルを経由せず PATH も継承しないスクリプトでは、`~/.config/shell/path.sh` を読み込んでください。
-Starship は Bash・zsh ともに `mise activate` の後に初期化します。インストール後に新しい
-対話シェルを開くと、Neovim と同じ Catppuccin Macchiato の配色で、ディレクトリと Git の
-情報を上段、言語バージョンと 2 秒以上かかったコマンドの実行時間を入力行に表示します。
-WezTerm 以外の端末では、必要に応じて同梱の FiraCode Nerd Font を端末で選んでください。
-`--skip-tools` でも `~/.config/starship.toml` はリンクされます。
-既存のシェル設定は置き換え前にバックアップされるので、個人設定は必要に応じて戻してください。
-
-インストール完了後は新しいターミナルを開くか、現在のシェルで次を実行してください。
-インストーラの子プロセスから親シェルの PATH は変更できません。
+新しいターミナルを開くか、現在のシェルで次を実行して確認します。
 
 ```sh
 . ~/.config/shell/path.sh
@@ -181,33 +172,14 @@ command -v nvim starship codex agy gh jq
 nvim --version
 ```
 
-Neovim は本体だけをコピーせず、`bin`・`lib`・`share` を一緒に配置します。
-Apple Silicon / Intel Mac と Linux（WSLを含む）の arm64 / x86_64 に対応します。
-PATH 上にある Neovim は起動・runtime・`vim.lsp.enable` API を確認して再利用します。
-Neovim 0.11 以上が必要です。新規導入の既定は `v0.12.5` で、各配布物の SHA-256 は
-`.bin/nvim-versions.tsv` で管理します。追加登録済みの別バージョンを選ぶ場合は、
-次のように指定します。
+Neovim の初回の通常起動では lazy.nvim とプラグインの取得にネット接続が必要です。
+Starship は対話シェルで初期化され、`~/.config/starship.toml` の
+Catppuccin Macchiato 設定を使います。WezTerm 以外の端末では、必要に応じて
+同梱の FiraCode Nerd Font を選んでください。
 
-```sh
-./.bin/install.sh --nvim-version v0.12.5
-```
-
-取得済みの公式アーカイブを使う場合は、選択したバージョンと配布名に対応する
-チェックサムが一致することを確認してから展開します。
-
-```sh
-NVIM_VERSION=v0.12.5 NVIM_ARCHIVE="$PWD/nvim-macos-arm64.tar.gz" ./.bin/install.sh
-```
-
-既存の Neovim が 0.11 未満、起動不能、API または runtime 不足の場合は場所と理由を示して
-停止します。`~/.local/opt/nvim-<platform>/` に不完全な配置が残った場合は、その配置を
-確認して別の場所へ移してから再実行してください。導入は一時ディレクトリで検証後に
-配置するため、通常の失敗や割り込みで途中ファイルを残しません。
-
-配布形式は [Neovim公式インストール手順](https://github.com/neovim/neovim/blob/master/INSTALL.md)
-に沿っています。初回の通常起動では lazy.nvim とプラグインの取得にもネット接続が必要です。
 回帰テストは `./tests/install.sh` で実行できます。GitHub Actions では macOS arm64 / Intel と
-Linux x86_64 / arm64 上で故障系テストと公式配布の実起動を確認します。
+Linux x86_64 / arm64 上で固定した flake をビルドし、全コマンドの起動と
+Neovim の API・runtime を確認します。
 
 ### WSL から Windows へ WezTerm 設定をコピー
 
@@ -260,18 +232,9 @@ WezTerm が直接読み込みます。`wezterm ls-fonts` で FiraCode Nerd Font 
 WezTerm のログインシェルで共通の PATH 設定が読み込まれるため、
 セットアップ済みの `nvim` や `claude` をそのまま実行できます。
 
-### Mac で環境構築を完結させる修正計画
+### Herdr
 
-対応済みの範囲は、Bash・zsh 共通の PATH、Neovim の取得・配置、Starship の設定と初期化、
-WezTerm の Windows 専用設定の条件分岐、mise・gh・Starship・Claude Code・Codex・Antigravity CLI 本体の自動導入です。
-
-1. `mise install` と Herdr integration を含むセットアップを、明示的なオプションで
-   実行できるようにする。
-2. Mac arm64 / Intel と WSL のクリーン環境で、初回導入・再実行・通信失敗時の動作と
-   `nvim`・`starship`・`codex`・`claude` の起動を確認する。
-
-
-Herdrはmiseでバージョンを固定してインストールします。Herdrの設定ファイルだけを
+Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
 `~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
 Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
 `agent-skills.json`からグローバルに導入します。
@@ -280,14 +243,6 @@ WezTermは端末エミュレーターとして引き続き使います。workspa
 操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
 移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
 pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
-
-この環境のmiseでHerdrのGitHub artifact attestationがTSA証明書検証エラーになる場合は、
-リリースのSHA-256を照合したうえで、GitHub attestation検証だけを一時的に無効化して
-インストールできます（SLSA provenance検証は引き続き実行されます）。
-
-```sh
-MISE_GITHUB_ATTESTATIONS=false mise install github:herdrdev/herdr@0.9.1
-```
 
 ### worktreeでの作業
 
@@ -417,7 +372,7 @@ dotfilesでは`agent-skills.json`を正とします。
 スキルの追加・削除は`agent-skills.json`を編集してPRで反映します。インストーラを再実行すると
 最新版に更新されます。一覧から外したスキルは自動では消えないため、
 `npx skills remove -g <name>`で削除してください。導入に失敗したソースは警告を出して
-残りを続行します。Node.jsはPATH上の`npx`、なければmiseで導入したものを使います。
+残りを続行します。専用 Nix プロファイルの `npx` を使います。
 
 旧`codex-personal-skills`のPython installerで作ったsymlinkが`~/.agents/skills`に残っている場合は、
 先に削除してからインストーラを実行してください。

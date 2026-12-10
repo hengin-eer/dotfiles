@@ -3,7 +3,7 @@
 # ~/.config/vite-plus/env, which the managed Bash and zsh files load. Variables
 # that would move those directories are unset for the installer.
 # VP_SELF_SETUP_NO_MODIFY_PATH keeps it from appending to shell profiles, which
-# are links into this repository. Node.js and package managers stay with mise.
+# are links into this repository. Node.js and package managers stay with Nix.
 # Set VP_VERSION to pin a release; the default is the latest release.
 
 VITE_PLUS_INSTALLER_URL=${VITE_PLUS_INSTALLER_URL:-https://vite.plus}

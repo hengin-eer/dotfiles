@@ -7,11 +7,14 @@
 !/AGENTS.md
 !/CLAUDE.md
 !/agent-skills.json
+!/flake.nix
+!/flake.lock
 
 # Shell and editor settings
 !/.bash_aliases
 !/.bash_profile
 !/.bashrc
+!/.zshenv
 !/.zprofile
 !/.zshrc
 !/.editorconfig
@@ -37,7 +40,6 @@
 !/.bin/git-nlog
 !/.bin/git-ndiff
 !/.bin/install.sh
-!/.bin/nvim-versions.tsv
 !/.bin/wezterm-sync-windows
 !/.bin/install.d/
 /.bin/install.d/*
@@ -72,9 +74,6 @@
 /.config/gh/*
 !/.config/gh/config.yml
 
-!/.config/mise/
-/.config/mise/*
-!/.config/mise/global.toml
 !/.config/starship.toml
 
 !/.config/herdr/

@@ -228,11 +228,6 @@ export PATH="$HOME/.opencode/bin:$PATH"
 # create path to enable diff-highlight
 export PATH="$PATH:/usr/local/share/git-core/contrib/diff-highlight"
 
-# mise (runtime version manager)
-if command -v mise >/dev/null 2>&1; then
-    eval "$(mise activate bash)"
-fi
-
 # Vite+ bin (https://viteplus.dev)
 [ ! -f "$HOME/.config/vite-plus/env" ] || . "$HOME/.config/vite-plus/env"
 

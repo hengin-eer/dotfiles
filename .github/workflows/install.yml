@@ -20,39 +20,41 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run regression tests
         run: |
-          for script in .bin/install.sh .bin/install.d/*.sh .claude/statusline.sh tests/*.sh; do
+          for script in .bin/install.sh .bin/install.d/*.sh .config/shell/path.sh .claude/statusline.sh tests/*.sh; do
             bash -n "$script"
           done
           ./tests/install.sh
           bash tests/claude-statusline.sh
-      - name: Install and launch the pinned Neovim release
+      - uses: cachix/install-nix-action@v31
+        with:
+          github_access_token: ${{ github.token }}
+          install_url: ${{ matrix.os == 'macos-15-intel' && 'https://releases.nixos.org/nix/nix-2.35.2/install' || '' }}
+      - name: Build the locked Nix profile and launch its tools
         shell: bash
         run: |
           set -euo pipefail
           test_home=$(mktemp -d)
-          test_repo=$(mktemp -d)
-          trap 'rm -rf "$test_home" "$test_repo"' EXIT
-          git archive HEAD | tar -x -C "$test_repo"
-          cat > "$test_repo/.config/shell/path.sh" <<'EOF'
-          PATH="$HOME/.local/bin:$HOME/.bin:$DOTFILES_CI_BIN"
-          export PATH
-          EOF
-          clean_bin="$test_home/clean-bin"
-          mkdir -p "$clean_bin" "$test_home/.vim/autoload"
-          for utility in env bash sh awk basename cat cmp cp date dirname find git grep gzip ln \
-            mkdir mktemp mv readlink rm sed sort tar touch uname curl sha256sum shasum; do
-            utility_path=$(command -v "$utility" || true)
-            if [ -n "$utility_path" ]; then
-              ln -s "$utility_path" "$clean_bin/$utility"
-            fi
+          trap 'rm -rf "$test_home"' EXIT
+          export HOME="$test_home" XDG_STATE_HOME="$test_home/.local/state"
+          DOTDIR=$PWD
+          DRY_RUN=0
+          log() { printf '%s\n' "$*"; }
+          die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+          . .bin/install.d/tools.sh
+          . .bin/install.d/nix.sh
+          . .config/shell/path.sh
+          (install_nix_profile)
+          generation=$(readlink "$DOTFILES_NIX_PROFILE")
+          (install_nix_profile)
+          test "$(readlink "$DOTFILES_NIX_PROFILE")" = "$generation"
+
+          for tool in gh jq node npm npx pnpm marp starship herdr nvim; do
+            test "$(command -v "$tool")" = "$DOTFILES_NIX_PROFILE/bin/$tool"
+            "$tool" --version
           done
-          : > "$test_home/.vim/autoload/plug.vim"
-          export DOTFILES_CI_BIN="$clean_bin"
-          HOME="$test_home" PATH="$clean_bin" "$test_repo/.bin/install.sh" --skip-tools
-          export HOME="$test_home"
-          export PATH="$test_home/.local/bin:$clean_bin"
-          nvim --version
+          test "$(command -v go)" = "$DOTFILES_NIX_PROFILE/bin/go"
+          go version
           nvim --headless -u NONE \
-            -c 'lua assert(type(vim.lsp.enable) == "function")' \
-            -c 'lua assert(#vim.api.nvim_get_runtime_file("doc/options.txt", false) > 0)' \
+            -c 'lua if type(vim.lsp.enable) ~= "function" then vim.cmd("cquit") end' \
+            -c 'lua if #vim.api.nvim_get_runtime_file("doc/options.txt", false) == 0 then vim.cmd("cquit") end' \
             -c 'qa!'

@@ -7,26 +7,21 @@ BACKUP_DIR=
 LEGACY_CONFIG=0
 LEGACY_BIN=0
 INSTALL_TOOLS=1
-NVIM_VERSION=${NVIM_VERSION:-v0.12.5}
-NVIM_STAGING_DIR=
 
 usage() {
     cat <<'EOF'
 Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
-install mise, Claude Code, Codex and Antigravity CLI (agy) with their official
-installers when they are not already on PATH, and the GitHub CLI (gh), jq,
-Starship and the latest Go with mise. Install Vite+ (vp) with its official
-installer and install or update the Cloudflare CLI (cf) with pnpm. Finally
-install the agent skills listed in agent-skills.json at user scope.
+install the command-line tools pinned in flake.lock into a dedicated Nix
+profile. Install Claude Code, Codex, Antigravity CLI (agy) and Vite+ (vp)
+with their official installers, update Cloudflare CLI (cf) with pnpm,
+and install the agent skills listed in agent-skills.json.
 
 Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
-      --nvim-version VERSION  Select a checksum-pinned Neovim release
-      --skip-tools   Do not install mise, gh, jq, Starship, Go, Vite+, cf,
-                     Claude Code, Codex, Antigravity CLI or agent skills
+      --skip-tools   Skip Nix, the Nix profile, other optional tools and skills
   -h, --help     Show this help
 EOF
 }
@@ -129,9 +124,8 @@ backup_home_path() {
 link_path() {
     local source=$1
     local destination=$2
-    local allow_missing_source=${3:-0}
 
-    if [ ! -e "$source" ] && ! { [ "$DRY_RUN" -eq 1 ] && [ "$allow_missing_source" -eq 1 ]; }; then
+    if [ ! -e "$source" ]; then
         die "managed source does not exist: $source"
     fi
 
@@ -190,6 +184,7 @@ managed_paths() {
 .bash_aliases|.bash_aliases
 .bash_profile|.bash_profile
 .bashrc|.bashrc
+.zshenv|.zshenv
 .zprofile|.zprofile
 .zshrc|.zshrc
 .config/shell/path.sh|.config/shell/path.sh
@@ -203,13 +198,11 @@ managed_paths() {
 .bin/git-nlog|.bin/git-nlog
 .bin/git-ndiff|.bin/git-ndiff
 .bin/install.sh|.bin/install.sh
-.bin/nvim-versions.tsv|.bin/nvim-versions.tsv
 .bin/wezterm-sync-windows|.bin/wezterm-sync-windows
 .config/nvim|.config/nvim
 .config/wezterm|.config/wezterm
 .config/herdr/config.toml|.config/herdr/config.toml
 .config/gh/config.yml|.config/gh/config.yml
-.config/mise/global.toml|.config/mise/config.toml
 .config/starship.toml|.config/starship.toml
 EOF
 }
@@ -420,203 +413,11 @@ install_vim_plug() {
     fi
 }
 
-sha256_file() {
-    local path=$1
-
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$path" | awk '{ print $1 }'
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$path" | awk '{ print $1 }'
-    else
-        die "SHA-256 utility not found (install sha256sum or shasum)"
-    fi
-}
-
-nvim_checksum() {
-    local version=$1
-    local package=$2
-    local checksum_file="$DOTDIR/.bin/nvim-versions.tsv"
-    local result
-
-    [ -f "$checksum_file" ] || die "Neovim version manifest not found: $checksum_file"
-    result=$(awk -v version="$version" -v package="$package" \
-        '$1 == version && $2 == package { print $3 }' "$checksum_file")
-    case "$result" in
-    '' | *$'\n'*) die "unsupported Neovim version or package: $version/$package" ;;
-    *[!0123456789abcdef]*) die "invalid SHA-256 in manifest for $version/$package" ;;
-    esac
-    [ "${#result}" -eq 64 ] || die "invalid SHA-256 in manifest for $version/$package"
-    printf '%s\n' "$result"
-}
-
-validate_neovim() {
-    local candidate=$1
-    local version_output
-    local version_number
-    local major
-    local minor
-
-    if ! version_output=$("$candidate" --version 2>/dev/null); then
-        die "Neovim cannot start: $candidate; install Neovim 0.11 or newer, or repair this executable"
-    fi
-    version_number=$(printf '%s\n' "$version_output" |
-        sed -n '1s/^NVIM v\([0-9][0-9.]*\).*/\1/p')
-    [ -n "$version_number" ] || die "cannot read Neovim version from: $candidate"
-    major=${version_number%%.*}
-    minor=${version_number#*.}
-    minor=${minor%%.*}
-    if [ "$major" -lt 1 ] && [ "$minor" -lt 11 ]; then
-        die "Neovim 0.11 or newer is required; found $version_number at $candidate"
-    fi
-    if ! "$candidate" --headless -u NONE \
-        -c 'lua assert(type(vim.lsp.enable) == "function")' \
-        -c 'lua assert(#vim.api.nvim_get_runtime_file("doc/options.txt", false) > 0)' \
-        -c 'qa!' >/dev/null 2>&1; then
-        die "Neovim API or runtime check failed: $candidate; repair it or install Neovim 0.11 or newer"
-    fi
-}
-
-validate_archive_members() {
-    local archive=$1
-    local package=$2
-    local listing=$3
-    local member
-
-    tar -tzf "$archive" > "$listing" || die "cannot list Neovim archive: $archive"
-    while IFS= read -r member; do
-        member=${member%/}
-        case "$member" in
-        "$package" | "$package/"*) ;;
-        *) die "unexpected path in Neovim archive: $member" ;;
-        esac
-        case "/$member/" in
-        *"/../"* | *"/./"*) die "unsafe path in Neovim archive: $member" ;;
-        esac
-    done < "$listing"
-
-    # Official release archives contain only regular files and directories.
-    if ! tar -tvzf "$archive" | awk 'substr($0, 1, 1) != "-" && substr($0, 1, 1) != "d" { exit 1 }'; then
-        die "links and special files are not allowed in Neovim archives: $archive"
-    fi
-    grep -Fx "$package/bin/nvim" "$listing" >/dev/null ||
-        die "archive does not contain $package/bin/nvim"
-    grep -Fx "$package/share/nvim/runtime/doc/options.txt" "$listing" >/dev/null ||
-        die "archive does not contain the Neovim runtime"
-}
-
-cleanup_nvim_staging() {
-    if [ -n "$NVIM_STAGING_DIR" ] && [ -d "$NVIM_STAGING_DIR" ]; then
-        rm -rf "$NVIM_STAGING_DIR"
-    fi
-    NVIM_STAGING_DIR=
-}
-
-install_neovim() {
-    local architecture
-    local package
-    local install_dir
-    local archive
-    local expected_checksum
-    local actual_checksum
-    local candidate
-    local listing
-    local opt_dir="$HOME/.local/opt"
-    local release_url
-
-    architecture=$(uname -m)
-    case "$OS/$architecture" in
-    Darwin/arm64) package=nvim-macos-arm64 ;;
-    Darwin/x86_64) package=nvim-macos-x86_64 ;;
-    Linux/aarch64 | Linux/arm64) package=nvim-linux-arm64 ;;
-    Linux/x86_64) package=nvim-linux-x86_64 ;;
-    *) die "unsupported Neovim platform: $OS/$architecture" ;;
-    esac
-    expected_checksum=$(nvim_checksum "$NVIM_VERSION" "$package")
-    install_dir="$opt_dir/$package"
-
-    if command -v nvim >/dev/null 2>&1; then
-        candidate=$(command -v nvim)
-        validate_neovim "$candidate"
-        log "Neovim is available and compatible: $candidate"
-        return 0
-    fi
-
-    if [ -e "$install_dir" ] || [ -L "$install_dir" ]; then
-        candidate="$install_dir/bin/nvim"
-        [ -x "$candidate" ] ||
-            die "incomplete Neovim installation at $install_dir; move it aside, then rerun the installer"
-        validate_neovim "$candidate"
-        link_path "$candidate" "$HOME/.local/bin/nvim"
-        log "Neovim is available: $candidate"
-        return 0
-    fi
-
-    archive=${NVIM_ARCHIVE:-}
-    release_url="https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/$package.tar.gz"
-    if [ -n "$archive" ]; then
-        [ -f "$archive" ] || die "Neovim archive not found: $archive"
-        log "Use local Neovim archive: $archive"
-    else
-        archive="$opt_dir/$package-$NVIM_VERSION.tar.gz"
-        log "Download Neovim $NVIM_VERSION ($package), SHA-256 $expected_checksum"
-        log "  URL: $release_url"
-    fi
-
-    if [ "$DRY_RUN" -eq 1 ]; then
-        log "Stage archive, verify SHA-256 and contents, then validate Neovim before installing"
-        if [ -n "${NVIM_ARCHIVE:-}" ]; then
-            log "  + verify checksum: $expected_checksum"
-        else
-            print_command curl -fL --retry 3 -o "<temporary>/$package.tar.gz" "$release_url"
-        fi
-        print_command tar -xzf "${NVIM_ARCHIVE:-<temporary>/$package.tar.gz}" -C "<temporary>"
-        link_path "$install_dir/bin/nvim" "$HOME/.local/bin/nvim" 1
-        return 0
-    fi
-
-    mkdir -p "$opt_dir"
-    NVIM_STAGING_DIR=$(mktemp -d "$opt_dir/.nvim-install.XXXXXX") ||
-        die "cannot create Neovim staging directory under $opt_dir"
-    trap cleanup_nvim_staging EXIT
-    trap 'exit 129' HUP
-    trap 'exit 130' INT
-    trap 'exit 143' TERM
-
-    if [ -z "${NVIM_ARCHIVE:-}" ]; then
-        archive="$NVIM_STAGING_DIR/$package.tar.gz"
-        curl -fL --retry 3 -o "$archive" "$release_url"
-    fi
-    actual_checksum=$(sha256_file "$archive")
-    [ "$actual_checksum" = "$expected_checksum" ] ||
-        die "Neovim archive SHA-256 mismatch: expected $expected_checksum, got $actual_checksum"
-
-    listing="$NVIM_STAGING_DIR/contents.txt"
-    validate_archive_members "$archive" "$package" "$listing"
-    tar -xzf "$archive" -C "$NVIM_STAGING_DIR" || die "Neovim archive extraction failed"
-    candidate="$NVIM_STAGING_DIR/$package/bin/nvim"
-    [ -x "$candidate" ] || die "archive does not contain executable $package/bin/nvim"
-    validate_neovim "$candidate"
-
-    [ ! -e "$install_dir" ] && [ ! -L "$install_dir" ] ||
-        die "Neovim install destination appeared during installation: $install_dir"
-    mv "$NVIM_STAGING_DIR/$package" "$install_dir"
-    cleanup_nvim_staging
-    trap - EXIT HUP INT TERM
-    candidate="$install_dir/bin/nvim"
-    link_path "$candidate" "$HOME/.local/bin/nvim"
-    log "Neovim is available: $candidate"
-}
-
 while [ "$#" -gt 0 ]; do
     case "$1" in
     -n | --dry-run) DRY_RUN=1 ;;
     -d | --debug) DEBUG=1 ;;
     --skip-tools) INSTALL_TOOLS=0 ;;
-    --nvim-version)
-        [ "$#" -ge 2 ] || die "--nvim-version requires a version such as v0.12.5"
-        NVIM_VERSION=$2
-        shift
-        ;;
     -h | --help)
         usage
         exit 0
@@ -646,7 +447,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools mise gh jq starship go vite-plus cf claude codex antigravity skills; do
+for module in tools nix gh jq vite-plus cf claude codex antigravity skills; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -662,20 +463,22 @@ migrate_legacy_config
 migrate_legacy_bin
 remove_legacy_link "$HOME/.gitignore" "$DOTDIR/.gitignore"
 remove_legacy_link "$HOME/.tmux.conf" "$DOTDIR/.tmux.conf"
+remove_legacy_link "$HOME/.bin/nvim-versions.tsv" "$DOTDIR/.bin/nvim-versions.tsv"
+# During a dry run, a legacy whole-.config link still points into the repo.
+if [ "$LEGACY_CONFIG" -eq 0 ] || [ "$DRY_RUN" -eq 0 ]; then
+    remove_legacy_link "$HOME/.config/mise/config.toml" "$DOTDIR/.config/mise/global.toml"
+fi
 ensure_git_include
+warn_mise_gh_helper
 check_claude_config_dir
 install_managed_paths
 install_fonts
 # Use the repository copy as the installed link does not exist in dry-run mode.
 . "$DOTDIR/.config/shell/path.sh"
-install_neovim
 install_vim_plug
 if [ "$INSTALL_TOOLS" -eq 1 ]; then
-    install_mise
-    install_gh
-    install_jq
-    install_starship
-    install_go
+    install_nix
+    install_nix_profile
     install_vite_plus
     install_cf
     install_claude_code
@@ -683,7 +486,7 @@ if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_antigravity
     install_agent_skills
 else
-    log "Skip tool installation: mise, gh, jq, Starship, Go, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
+    log "Skip tool installation: Nix and its profile, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
 fi
 configure_claude_code
 configure_codex_profile
