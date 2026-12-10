@@ -21,7 +21,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship | node | npx) continue ;; esac
+        case "$name" in gh | jq | mise | claude | codex | agy | nvim | starship | vp | node | npx) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -114,8 +114,21 @@ case "$url" in
     https://claude.ai/install.sh) tool=claude ;;
     https://chatgpt.com/codex/install.sh) tool=codex ;;
     https://antigravity.google/cli/install.sh) tool=antigravity ;;
+    https://vite.plus) tool=vite-plus ;;
     *) exit 22 ;;
 esac
+if [ "$tool" = vite-plus ]; then
+    cat > "$output" <<'SCRIPT'
+#!/bin/sh
+printf 'vite-plus ci=%s node=%s pm=%s nomodify=%s vp_home=%s\n' "${CI:-}" \
+    "${VP_NODE_MANAGER:-}" "${VP_PM_MANAGER:-}" "${VP_SELF_SETUP_NO_MODIFY_PATH:-}" \
+    "${VP_HOME:-}" >> "$HOME/installers.log"
+mkdir -p "$HOME/.local/share/vite-plus/bin"
+printf '#!/bin/sh\necho vp\n' > "$HOME/.local/share/vite-plus/bin/vp"
+chmod +x "$HOME/.local/share/vite-plus/bin/vp"
+SCRIPT
+    exit 0
+fi
 if [ "$tool" = antigravity ]; then
     # Like the official script: install into --dir, then edit shell profiles
     # found through the environment. The log keeps the caller's HOME.
@@ -523,6 +536,25 @@ test_antigravity_keeps_shell_profiles() {
     printf 'ok - Antigravity CLI is installed once without editing shell profiles\n'
 }
 
+test_vite_plus_install_and_rerun() {
+    local executable
+    setup_case
+    make_payload nvim-linux-x86_64
+    executable="$HOME_DIR/.local/share/vite-plus/bin/vp"
+    VP_HOME="$CASE_ROOT/elsewhere" NVIM_ARCHIVE="$ARCHIVE" run_installer
+    assert_contains "$OUTPUT" "vp is available: $executable"
+    assert_contains "$HOME_DIR/installers.log" "vite-plus ci=1 node=no pm=no nomodify=1 vp_home="
+    if grep -F "$CASE_ROOT/elsewhere" "$HOME_DIR/installers.log" >/dev/null; then
+        fail "VP_HOME from the caller reached the Vite+ installer"
+    fi
+    assert_clean_tool_staging
+    : > "$HOME_DIR/curl.log"
+    run_installer
+    assert_contains "$OUTPUT" "$executable is already available"
+    [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded an installer again"
+    printf 'ok - Vite+ is installed once without editing shell profiles or managing Node.js\n'
+}
+
 test_gh_external_and_failures() {
     setup_case
     make_payload nvim-linux-x86_64
@@ -653,6 +685,7 @@ test_tools_dry_run_and_skip() {
     assert_contains "$OUTPUT" "+ mise install gh"
     assert_contains "$OUTPUT" "+ mise install jq"
     assert_contains "$OUTPUT" "+ mise install starship"
+    assert_contains "$OUTPUT" "Install vite-plus with the official installer: https://vite.plus"
     assert_contains "$OUTPUT" "Link: $HOME_DIR/.config/starship.toml"
     [ ! -e "$HOME_DIR/.config/starship.toml" ] || fail "dry-run linked the Starship config"
     [ ! -e "$HOME_DIR/curl.log" ] || fail "dry-run downloaded a tool installer"
@@ -902,6 +935,7 @@ test_invalid_existing_and_partial
 test_dry_run_and_platforms
 test_tools_install_and_rerun
 test_antigravity_keeps_shell_profiles
+test_vite_plus_install_and_rerun
 test_tools_dry_run_and_skip
 test_gh_external_and_failures
 test_jq_install_and_merge

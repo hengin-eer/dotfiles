@@ -50,9 +50,10 @@ herdr integration install codex
 - GitHub CLI（gh）を mise で導入（mise 以外の gh が PATH 上にあれば再利用）
 - jq を mise で導入（起動できる `jq` が PATH 上にあれば再利用）
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
+- Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### ツールの導入（mise・gh・jq・Starship・Claude Code・Codex・Antigravity CLI）
+### ツールの導入（mise・gh・jq・Starship・Vite+・Claude Code・Codex・Antigravity CLI）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -63,6 +64,7 @@ herdr integration install codex
 | `gh.sh` | `mise install gh`（バージョンは `.config/mise/global.toml` で固定） |
 | `jq.sh` | `mise install jq`（バージョンは `.config/mise/global.toml` で固定） |
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
+| `vite-plus.sh` | [Vite+ 公式インストーラ](https://viteplus.dev/guide/)（`https://vite.plus`） |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 | `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
@@ -70,7 +72,7 @@ herdr integration install codex
 
 インストーラは `curl | sh` で直接実行せず、一時ディレクトリに保存してから実行します。
 そのため通信が途中で切れても、途中までのスクリプトは実行されません。
-公式インストーラを使うツールは `~/.local/bin` に配置します。この場所は先に読み込む `path.sh` で PATH に
+公式インストーラを使うツールは、Vite+ を除いて `~/.local/bin` に配置します。この場所は先に読み込む `path.sh` で PATH に
 入っているため、各インストーラが `.zshrc` などの管理ファイルへ PATH 設定を追記することは
 ありません。導入後は `--version` で起動を確認します。
 
@@ -81,12 +83,15 @@ herdr integration install codex
 Codex は呼び出し元の `CODEX_INSTALL_DIR` に関わらず `~/.local/bin` へ導入します。
 Antigravity CLI の公式インストーラは最後にシェル設定を書き換えるため、一時的な HOME で実行し、
 `agy` 本体だけを `~/.local/bin` へ配置します。初回起動時に Google アカウントでサインインしてください。
+Vite+ は `~/.local/share/vite-plus` へ配置し、Bash・zsh の設定が `~/.config/vite-plus/env` を
+読み込みます。インストーラによるシェル設定の書き換えは無効にし、Node.js とパッケージマネージャーは
+引き続き mise で管理します。更新は `vp upgrade` です。
 
 新規導入時のバージョンは環境変数で指定できます。既に導入済みのツールには適用されません。
 `CLAUDE_CODE_RELEASE` は `stable`（既定）・`latest` のチャネルか、具体的なバージョンです。
 
 ```sh
-MISE_VERSION=v2026.11.12 CLAUDE_CODE_RELEASE=2.1.323 CODEX_RELEASE=0.171.0 ./.bin/install.sh
+MISE_VERSION=v2026.11.12 CLAUDE_CODE_RELEASE=2.1.323 CODEX_RELEASE=0.171.0 VP_VERSION=1.10.0 ./.bin/install.sh
 ./.bin/install.sh --skip-tools   # ツール導入を行わない
 ```
 
