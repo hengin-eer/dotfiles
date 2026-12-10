@@ -42,6 +42,14 @@ fi
 _dotfiles_prepend_path "${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims"
 _dotfiles_prepend_path "$HOME/.bin"
 _dotfiles_prepend_path "$HOME/.local/bin"
+# Docker Desktop's user-level CLI directory (e.g. docker-compose). Appended so it
+# never shadows other installations.
+if [ -d "$HOME/.docker/bin" ]; then
+    case ":$PATH:" in
+        *:"$HOME/.docker/bin":*) ;;
+        *) PATH="$PATH:$HOME/.docker/bin" ;;
+    esac
+fi
 export PATH
 # Forget cached command locations (e.g. /usr/bin/make) when re-sourced interactively.
 hash -r 2>/dev/null || :
