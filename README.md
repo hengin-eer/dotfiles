@@ -52,9 +52,10 @@ herdr integration install codex
 - Starship を mise で導入（起動できる `starship` が PATH 上にあれば再利用）
 - 最新版の Go を mise で導入（mise 以外の `go` が PATH 上にあれば再利用）
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
+- Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 
-### ツールの導入（mise・gh・jq・Starship・Go・Vite+・Claude Code・Codex・Antigravity CLI）
+### ツールの導入（mise・gh・jq・Starship・Go・Vite+・cf・Claude Code・Codex・Antigravity CLI）
 
 各ツールの導入処理は `.bin/install.d/` に分割し、`install.sh` から読み込みます。
 
@@ -67,6 +68,7 @@ herdr integration install codex
 | `starship.sh` | `mise install starship`（バージョンは `.config/mise/global.toml` で固定） |
 | `go.sh` | `mise install go`（`.config/mise/global.toml` で `latest` を指定） |
 | `vite-plus.sh` | [Vite+ 公式インストーラ](https://viteplus.dev/guide/)（`https://vite.plus`） |
+| `cf.sh` | mise 管理の Node.js と pnpm で、npm の `latest` タグが指すバージョンをグローバルに導入 |
 | `claude.sh` | [Claude Code ネイティブインストーラ](https://code.claude.com/docs/en/setup)（`stable` チャネル） |
 | `codex.sh` | Codex CLI 公式 standalone インストーラ（`https://chatgpt.com/codex/install.sh`） |
 | `antigravity.sh` | [Antigravity CLI 公式インストーラ](https://antigravity.google/docs/install)（`https://antigravity.google/cli/install.sh`） |
@@ -78,7 +80,7 @@ herdr integration install codex
 入っているため、各インストーラが `.zshrc` などの管理ファイルへ PATH 設定を追記することは
 ありません。導入後は `--version` で起動を確認します。
 
-すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
+公式インストーラを使うツールは、すでにコマンドがあり `--version` で起動できる場合は再導入しません。起動できない場合は
 場所を示して停止します。jq が起動できない場合は mise での導入を試み、失敗しても警告を出して続行します。
 更新は各ツールの仕組みに任せます
 （Claude Code・Codex・Antigravity CLI は自動更新、mise は `mise self-update`）。
@@ -88,6 +90,13 @@ Antigravity CLI の公式インストーラは最後にシェル設定を書き�
 Vite+ は `~/.local/share/vite-plus` へ配置し、Bash・zsh の設定が `~/.config/vite-plus/env` を
 読み込みます。インストーラによるシェル設定の書き換えは無効にし、Node.js とパッケージマネージャーは
 引き続き mise で管理します。更新は `vp upgrade` です。
+
+`cf` は `mise install node pnpm` で用意した Node.js と pnpm で、毎回 `cf@latest` を導入します。
+Vite+ のグローバル導入は専用の Node.js を用意するため、`cf` には pnpm を使います。
+公開直後の最新版を導入できるように、pnpm の公開後の待機時間（`minimumReleaseAge`）から
+`cf` 本体だけを除外します。依存パッケージには待機時間が適用されます。導入や起動確認に失敗した
+場合は警告を出し、残りのセットアップを続けます。
+コマンドの配置先は `$PNPM_HOME/bin` で、`PNPM_HOME` の既定値は `~/.local/share/pnpm` です。
 
 新規導入時のバージョンは環境変数で指定できます。既に導入済みのツールには適用されません。
 `CLAUDE_CODE_RELEASE` は `stable`（既定）・`latest` のチャネルか、具体的なバージョンです。
@@ -116,7 +125,7 @@ mise は `GOBIN` を Go のバージョンごとのディレクトリに設定�
 gh は mise の aqua registry（`aqua:cli/cli`）から導入するため、Mac と Linux（WSL）で
 同じ手順・同じバージョンになり、sudo も不要です。バージョンは
 `.config/mise/global.toml` で他の mise ツールと一緒に更新します。
-インストーラは `mise install gh` だけを実行し、node などほかのツールは導入しません。
+gh の導入処理では `mise install gh` を実行します。Node.js と pnpm は `cf` の導入処理で用意します。
 固定バージョンが導入済みなら何もしません。Homebrew など mise 以外の gh が PATH 上に
 あればそれを使います。
 
@@ -153,6 +162,9 @@ Docker Desktop の `~/.docker/bin` があれば PATH の末尾に追加します
 shims 経由で gh などの mise 管理ツールを使います。対話シェルでは `mise activate` が
 追加するパスが優先されます。
 zsh は `.zprofile` と `.zshrc`、Bash は `.bash_profile` と `.bashrc` から読み込みます。
+`cf` を含む pnpm のグローバルコマンドは、`~/.local/bin`、`~/.bin`、mise の shims に続き、
+Homebrew や `/usr/local/bin` より先に検索されます。
+ログインシェルを経由せず PATH も継承しないスクリプトでは、`~/.config/shell/path.sh` を読み込んでください。
 Starship は Bash・zsh ともに `mise activate` の後に初期化します。インストール後に新しい
 対話シェルを開くと、Neovim と同じ Catppuccin Macchiato の配色で、ディレクトリと Git の
 情報を上段、言語バージョンと 2 秒以上かかったコマンドの実行時間を入力行に表示します。
