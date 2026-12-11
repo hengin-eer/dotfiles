@@ -1,10 +1,9 @@
 [tools]
-gh = "2.106.0"
 go = "latest"
-jq = "1.8.2"
+# Put the standalone npm ahead of the npm bundled with Node.js.
+"npm:npm" = "12.2.3"
 node = "26.14.0"
-npm = "12.2.3"
-pnpm = "12.25.1"
-marp-cli = "4.5.1"
-starship = "1.27.0"
-"github:herdrdev/herdr" = { version = "0.9.5", filter_bins = ["herdr"] }
+# The old mise on Intel Macs has no pnpm download for it, so use npm.
+"npm:pnpm" = "12.25.1"
+# The macOS standalone asset for this release only supports Apple Silicon.
+"npm:@marp-team/marp-cli" = "4.5.1"

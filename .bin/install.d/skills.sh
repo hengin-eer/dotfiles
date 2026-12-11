@@ -41,30 +41,12 @@ skills_manifest_agents() {
     run_jq -r '.agents[]' "$1"
 }
 
-# Print the npx command to use. Node comes from mise when it is not on PATH.
-skills_npx_command() {
-    local candidate
-    local mise_command
-
-    if candidate=$(command -v npx 2>/dev/null) &&
-        "$candidate" --version >/dev/null 2>&1; then
-        printf '%s\n' "$candidate"
-        return 0
-    fi
-    mise_command=$(command -v mise 2>/dev/null) || return 1
-    log "Install Node.js with mise (version from ~/.config/mise/config.toml)" >&2
-    run_tool_command "$mise_command" install node >&2 || return 1
-    candidate=$("$mise_command" which npx 2>/dev/null) || return 1
-    "$candidate" --version >/dev/null 2>&1 || return 1
-    printf '%s\n' "$candidate"
-}
-
 install_agent_skills() {
     local manifest="$DOTDIR/$SKILLS_MANIFEST"
     local entries
     local agents
     local agent
-    local npx_command=npx
+    local -a npx_command=("$DOTFILES_NIX_PROFILE/bin/mise" -C "$HOME" exec -- npx)
     local source
     local skill_list
     local skill
@@ -79,7 +61,7 @@ install_agent_skills() {
             log "Install agent skills from $SKILLS_MANIFEST with npx $SKILLS_CLI (after jq)"
             return 0
         fi
-        printf 'warning: jq is not available; skip agent skills (retry after: mise install jq)\n' >&2
+        printf 'warning: jq is not available; skip agent skills (rerun the dotfiles installer)\n' >&2
         return 0
     fi
     entries=$(skills_manifest_entries "$manifest") ||
@@ -91,13 +73,9 @@ install_agent_skills() {
 $agents
 EOF
 
-    if [ "$DRY_RUN" -eq 0 ]; then
-        if ! npx_command=$(skills_npx_command); then
-            printf 'warning: npx is not available; skip agent skills (retry after: mise install node)\n' >&2
-            return 0
-        fi
-    elif ! command -v npx >/dev/null 2>&1; then
-        print_command mise install node
+    if [ "$DRY_RUN" -eq 0 ] && ! "${npx_command[@]}" --version >/dev/null 2>&1; then
+        printf 'warning: mise could not run npx; skip agent skills\n' >&2
+        return 0
     fi
 
     log "Install agent skills from $SKILLS_MANIFEST for: ${agents//$'\n'/ }"
@@ -108,12 +86,12 @@ EOF
             skill_args+=(--skill "$skill")
         done
         if [ "$DRY_RUN" -eq 1 ]; then
-            print_command "$npx_command" --yes "$SKILLS_CLI" add "$source" \
+            print_command "${npx_command[@]}" --yes "$SKILLS_CLI" add "$source" \
                 --global --yes "${agent_args[@]}" "${skill_args[@]}"
             continue
         fi
         log "Install agent skills: $source ($skill_list)"
-        if ! run_tool_command "$npx_command" --yes "$SKILLS_CLI" add "$source" \
+        if ! run_tool_command "${npx_command[@]}" --yes "$SKILLS_CLI" add "$source" \
             --global --yes "${agent_args[@]}" "${skill_args[@]}" </dev/null; then
             printf 'warning: could not install agent skills from %s\n' "$source" >&2
             failed="$failed $source"

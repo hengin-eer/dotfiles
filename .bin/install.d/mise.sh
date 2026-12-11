@@ -1,15 +1,15 @@
-# mise: https://mise.jdx.dev/installing-mise.html
-# The official script verifies the release SHA-256 and does not edit shell
-# startup files; .zshrc and .bashrc activate mise when it is on PATH.
-# Set MISE_VERSION (for example v2026.11.12) to pin a release.
+# Run the mise from the dotfiles Nix profile, even if an older one exists.
+install_mise_tools() {
+    local mise="$DOTFILES_NIX_PROFILE/bin/mise"
 
-MISE_INSTALLER_URL=${MISE_INSTALLER_URL:-https://mise.run}
-
-install_mise() {
-    local executable="$HOME/.local/bin/mise"
-
-    tool_is_available mise && return 0
-    run_official_installer mise "$MISE_INSTALLER_URL" \
-        MISE_INSTALL_PATH="$executable" -- sh
-    verify_tool mise "$executable"
+    log "Install mise tools from ~/.config/mise/config.toml"
+    if [ "$DRY_RUN" -eq 1 ]; then
+        print_command "$mise" -C "$HOME" install
+        print_command "$mise" -C "$HOME" reshim
+    else
+        run_tool_command "$mise" -C "$HOME" install </dev/null ||
+            die "mise could not install its tools; fix the reported error and rerun the installer"
+        # Repoint existing shims even if all requested versions were already installed.
+        run_tool_command "$mise" -C "$HOME" reshim </dev/null || die "mise could not refresh its shims"
+    fi
 }
