@@ -251,13 +251,11 @@ statuslineはペイン幅に合わせて折り返します。コンテキスト�
 `jq` は既存設定のマージ前に導入します。`--skip-tools` を指定した場合は PATH 上の jq を使います。
 jq が起動できない状態では警告を出して既存設定を保持し、statusline には `Status: install jq` を表示します。
 
-Claude Code v2.1.275以降では、入力欄で `Enter` が改行、`Ctrl+Enter` が送信です。
-WezTermは `Ctrl+Enter` をCSI-uで送ります。端末が修飾付きのEnterを区別できない
-場合は、`Ctrl+X` の後に `Ctrl+S` で送信できます。
+Claude CodeとCodex CLIでは、標準の `Enter` で送信し、`Ctrl+J` で改行できます。
 [Claude Codeのキー設定](https://code.claude.com/docs/en/keybindings)
 
-Codex CLIでは `codex --profile dotfiles` で共有のフッター表示とキー設定を使えます。
-同じ改行・送信キーを設定し、フッターはCodex標準の色付き表示を使います。項目・色・
+Codex CLIでは `codex --profile dotfiles` で共有のフッター表示を使えます。
+フッターはCodex標準の色付き表示を使い、項目・色・
 表示幅はCodex側の描画に従い、Claude Codeと同じ複数行や色のしきい値は設定できません。
 `~/.codex/config.toml` のtrust設定などはCodexが管理します。
 `~/.codex/dotfiles.config.toml` は実ファイルとして配置し、再インストール時に差分が
