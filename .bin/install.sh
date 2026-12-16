@@ -7,10 +7,11 @@ BACKUP_DIR=
 LEGACY_CONFIG=0
 LEGACY_BIN=0
 INSTALL_TOOLS=1
+INSTALL_HERDR_CORE=0
 
 usage() {
     cat <<'EOF'
-Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
+Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--with-herdr-core] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
 install the command-line tools pinned in flake.lock into a dedicated Nix
@@ -22,6 +23,9 @@ Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
       --skip-tools   Skip Nix, mise tools, other optional tools and skills
+      --with-herdr-core
+                     Also install herdr-core (hc) with its official installer;
+                     --skip-tools takes precedence
   -h, --help     Show this help
 EOF
 }
@@ -202,6 +206,8 @@ managed_paths() {
 .config/nvim|.config/nvim
 .config/wezterm|.config/wezterm
 .config/herdr/config.toml|.config/herdr/config.toml
+.config/herdr-core/config.toml|.config/herdr-core/config.toml
+.config/herdr-core/templates|.config/herdr-core/templates
 .config/gh/config.yml|.config/gh/config.yml
 .config/mise/global.toml|.config/mise/config.toml
 .config/starship.toml|.config/starship.toml
@@ -419,6 +425,7 @@ while [ "$#" -gt 0 ]; do
     -n | --dry-run) DRY_RUN=1 ;;
     -d | --debug) DEBUG=1 ;;
     --skip-tools) INSTALL_TOOLS=0 ;;
+    --with-herdr-core) INSTALL_HERDR_CORE=1 ;;
     -h | --help)
         usage
         exit 0
@@ -448,7 +455,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools nix mise gh jq vite-plus cf claude codex antigravity skills; do
+for module in tools nix mise gh jq vite-plus cf claude codex antigravity herdr-core skills; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -482,9 +489,11 @@ if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_claude_code
     install_codex
     install_antigravity
+    [ "$INSTALL_HERDR_CORE" -eq 0 ] || install_herdr_core
     install_agent_skills
 else
     log "Skip tool installation: Nix and its profile, mise tools, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
+    [ "$INSTALL_HERDR_CORE" -eq 0 ] || log "Skip herdr-core installation: --skip-tools takes precedence"
 fi
 configure_claude_code
 configure_codex_profile

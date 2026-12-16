@@ -1,0 +1,15 @@
+# herdr-core (hc) settings. The installer links this file to
+# ~/.config/herdr-core/config.toml. Run `hc --skill` for every setting.
+# Changes apply to the next terminal, delivery or recovery; running programs
+# keep running.
+
+# After a lost terminal is recovered in place (`hc keep`), show its last
+# saved screen above the replacement.
+restore_screen = true
+
+# Uncomment to change how long sends and parent notes wait for an unfinished
+# draft you are typing (seconds; the default is 60).
+# draft_wait = 5
+
+# Uncomment to start new terminals with another shell. Each item is one argument.
+# shell = ["zsh", "-l"]
