@@ -27,9 +27,20 @@ install_herdr_app() {
     verify_tool herdr-app "$HOME/.local/bin/herdr-app"
 }
 
+# WSL reaches Windows only through interop and Windows directories on PATH.
+require_windows_commands() {
+    local command
+
+    for command in "$@"; do
+        command -v "$command" >/dev/null 2>&1 ||
+            die "$command is not on PATH; enable WSL interop and appendWindowsPath in /etc/wsl.conf, then restart WSL"
+    done
+}
+
 install_herdr_app_windows() {
     local local_app_data executable
 
+    require_windows_commands cmd.exe wslpath powershell.exe
     local_app_data=$(windows_env_dir LOCALAPPDATA) ||
         die 'cannot find %LOCALAPPDATA% from WSL; check cmd.exe and wslpath'
     executable="$local_app_data/Programs/herdr-app/herdr-app.exe"
@@ -52,6 +63,7 @@ configure_herdr_app() {
     local directory settings distro=
 
     if is_wsl; then
+        require_windows_commands cmd.exe wslpath
         directory=$(windows_env_dir USERPROFILE) ||
             die 'cannot find %USERPROFILE% from WSL; check cmd.exe and wslpath'
         directory="$directory/.config/herdr-app"

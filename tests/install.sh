@@ -978,6 +978,12 @@ test_herdr_app_wsl() {
     [ "$("$TEST_JQ" -r 'has("wsl")' "$WIN_HOME/.config/herdr-app/settings.json")" = false ] ||
         fail "an empty distro name was written to herdr-app settings"
     printf 'ok - an unknown distro name warns instead of selecting a distro\n'
+
+    rm -f "$MOCK_BIN/powershell.exe"
+    rm -rf "$WIN_HOME/AppData/Local/Programs"
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 expect_failure --with-herdr-app
+    assert_contains "$OUTPUT" "powershell.exe is not on PATH; enable WSL interop and appendWindowsPath"
+    printf 'ok - missing Windows commands are reported with the WSL setting to check\n'
 }
 
 test_herdr_app_unix() {
