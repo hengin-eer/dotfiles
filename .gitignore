@@ -9,6 +9,9 @@
 !/agent-skills.json
 !/flake.nix
 !/flake.lock
+!/docs/
+/docs/*
+!/docs/git-workflow.md
 
 # Shell and editor settings
 !/.bash_aliases
