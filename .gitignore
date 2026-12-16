@@ -84,6 +84,12 @@
 /.config/herdr/*
 !/.config/herdr/config.toml
 
+!/.config/herdr-core/
+/.config/herdr-core/*
+!/.config/herdr-core/config.toml
+!/.config/herdr-core/templates/
+!/.config/herdr-core/templates/*.md
+
 # Fonts installed by .bin/install.sh
 !/fonts/
 !/fonts/**
