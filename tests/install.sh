@@ -1001,6 +1001,23 @@ test_herdr_app_unix() {
     [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded the herdr-app installer"
     assert_file "$HOME_DIR/.config/herdr-app/settings.json"
     printf 'ok - --skip-tools skips the app install but still merges its settings\n'
+
+    # The real sysctl would make the result depend on the CI runner.
+    setup_case
+    cat > "$MOCK_BIN/sysctl" <<'EOF'
+#!/bin/sh
+[ "$1 $2" = '-n hw.optional.arm64' ] || exit 1
+printf '%s\n' "${FAKE_ARM64:-0}"
+EOF
+    chmod +x "$MOCK_BIN/sysctl"
+    TEST_OS=Darwin TEST_ARCH=x86_64 run_installer --dry-run --with-herdr-app
+    assert_contains "$OUTPUT" "warning: herdr-app has no build for Intel Macs; skipping it"
+    if grep -F "Install herdr-app with the official installer" "$OUTPUT" >/dev/null; then
+        fail "herdr-app was planned on an Intel Mac"
+    fi
+    FAKE_ARM64=1 TEST_OS=Darwin TEST_ARCH=x86_64 run_installer --dry-run --with-herdr-app
+    assert_contains "$OUTPUT" "Install herdr-app with the official installer: https://releases.herdr.dev/app/install.sh"
+    printf 'ok - herdr-app skips Intel Macs and still installs under Rosetta\n'
 }
 
 test_wezterm_install_hint() {
