@@ -262,6 +262,12 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 しません。自然言語の共通指示は`.codex/AGENTS.md`から`~/.codex/AGENTS.md`へsymlink
 します。
 
+#### herdr-wt
+
+`herdr-wt`はworktreeの作成・削除と、Herdrアプリのspaceの作成・選択・終了をまとめて行います。
+`--agent`を付けると、作成したworktreeでエージェントも起動します。アプリを起動していないときも
+使えます。使い方は[docs/herdr-wt.md](docs/herdr-wt.md)を参照してください。
+
 ### Claude Code・Codex CLIの設定
 
 Claude Codeの `keybindings.json` と `statusline.sh` を `~/.claude/` にファイル単位で
