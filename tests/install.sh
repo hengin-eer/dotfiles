@@ -72,7 +72,8 @@ setup_case() {
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
     mkdir -p "$CASE_ROOT/tmp"
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
-        "$REPO/.config/herdr" "$REPO/.config/herdr-app" "$REPO/.config/gh" "$REPO/.config/mise"
+        "$REPO/.config/herdr" "$REPO/.config/herdr-core/templates" \
+        "$REPO/.config/herdr-app" "$REPO/.config/gh" "$REPO/.config/mise"
     cp "$DOTDIR/.config/herdr-app/settings.json" "$REPO/.config/herdr-app/settings.json"
     cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
@@ -84,6 +85,8 @@ EOF
     : > "$REPO/.config/nvim/init.lua"
     : > "$REPO/.config/wezterm/wezterm.lua"
     : > "$REPO/.config/herdr/config.toml"
+    : > "$REPO/.config/herdr-core/config.toml"
+    : > "$REPO/.config/herdr-core/templates/reviewer.md"
     : > "$REPO/.config/gh/config.yml"
     cp "$DOTDIR/.config/starship.toml" "$REPO/.config/starship.toml"
     cp "$DOTDIR/.zshenv" "$REPO/.zshenv"
@@ -142,6 +145,7 @@ case "$url" in
     https://chatgpt.com/codex/install.sh) tool=codex ;;
     https://antigravity.google/cli/install.sh) tool=antigravity ;;
     https://vite.plus) tool=vite-plus ;;
+    https://releases.herdr.dev/core/install.sh) tool=herdr-core ;;
     https://releases.herdr.dev/app/install.sh) tool=herdr-app ;;
     *) exit 22 ;;
 esac
@@ -172,6 +176,19 @@ printf 'vite-plus ci=%s node=%s pm=%s nomodify=%s vp_home=%s\n' "${CI:-}" \
 mkdir -p "$HOME/.local/share/vite-plus/bin"
 printf '#!/bin/sh\necho vp\n' > "$HOME/.local/share/vite-plus/bin/vp"
 chmod +x "$HOME/.local/share/vite-plus/bin/vp"
+SCRIPT
+    exit 0
+fi
+if [ "$tool" = herdr-core ]; then
+    # Like the official script: herdr-core in HC_INSTALL_DIR, hc linked beside it.
+    cat > "$output" <<'SCRIPT'
+#!/bin/sh
+printf 'herdr-core dir=%s version=%s\n' "${HC_INSTALL_DIR:-}" "${HC_VERSION:-}" >> "$HOME/installers.log"
+bin=${HC_INSTALL_DIR:-$HOME/.local/bin}
+mkdir -p "$bin"
+printf '#!/bin/sh\necho hc 0.0.0\n' > "$bin/herdr-core"
+chmod +x "$bin/herdr-core"
+[ -e "$bin/hc" ] || ln -s herdr-core "$bin/hc"
 SCRIPT
     exit 0
 fi
@@ -787,6 +804,39 @@ test_tools_dry_run_and_skip() {
     printf 'ok - --skip-tools skips optional tools and still links the Starship config\n'
 }
 
+test_herdr_core_opt_in() {
+    local url=https://releases.herdr.dev/core/install.sh
+    setup_case
+    run_installer
+    if grep -F "$url" "$HOME_DIR/curl.log" >/dev/null 2>&1; then
+        fail "herdr-core was downloaded without --with-herdr-core"
+    fi
+    [ -L "$HOME_DIR/.config/herdr-core/config.toml" ] || fail "herdr-core config.toml was not linked"
+    [ -L "$HOME_DIR/.config/herdr-core/templates" ] || fail "herdr-core templates were not linked"
+    assert_file "$HOME_DIR/.config/herdr-core/templates/reviewer.md"
+    printf 'ok - herdr-core settings are linked and hc is not installed by default\n'
+
+    run_installer --with-herdr-core
+    assert_contains "$HOME_DIR/installers.log" "herdr-core dir=$HOME_DIR/.local/bin version="
+    assert_contains "$OUTPUT" "herdr-core is available: $HOME_DIR/.local/bin/herdr-core"
+    [ -L "$HOME_DIR/.local/bin/hc" ] || fail "hc was not linked beside herdr-core"
+    assert_clean_tool_staging
+    : > "$HOME_DIR/curl.log"
+    run_installer --with-herdr-core
+    assert_contains "$OUTPUT" "herdr-core is already available: $HOME_DIR/.local/bin/herdr-core"
+    [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded the herdr-core installer again"
+    printf 'ok - --with-herdr-core installs hc once and leaves updates to hc\n'
+
+    setup_case
+    run_installer --dry-run --with-herdr-core
+    assert_contains "$OUTPUT" "Install herdr-core with the official installer: $url"
+    [ ! -e "$HOME_DIR/curl.log" ] || fail "dry-run downloaded the herdr-core installer"
+    run_installer --skip-tools --with-herdr-core
+    assert_contains "$OUTPUT" "Skip herdr-core installation: --skip-tools takes precedence"
+    [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded the herdr-core installer"
+    printf 'ok - dry-run and --skip-tools do not download herdr-core\n'
+}
+
 test_tool_failures() {
     setup_case
     FAKE_CURL_FAIL=1 expect_failure
@@ -1148,6 +1198,7 @@ test_vite_plus_install_and_rerun
 test_cf_install_and_update
 test_cf_failure_continues
 test_tools_dry_run_and_skip
+test_herdr_core_opt_in
 test_tool_failures
 test_tool_interrupt_cleans_up installer
 test_tool_interrupt_cleans_up build

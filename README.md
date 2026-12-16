@@ -48,6 +48,7 @@ herdr integration install codex
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
+- `--with-herdr-core` を付けたときだけ、herdr-core（`hc`）を公式インストーラで導入（[herdr-core](#herdr-core)）
 - `--with-herdr-app` を付けたときだけ、Herdr の GUI アプリ（herdr-app）を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
 
 ### Nix と mise
@@ -219,6 +220,29 @@ WezTermは端末エミュレーターとして引き続き使います。workspa
 操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
 移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
 pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
+
+### herdr-core
+
+herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
+GUI の herdr-app はこの core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
+TUI はそのまま使えます。
+
+導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
+なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
+`~/.local/bin/herdr-core` と `hc` を入れます。GitHub Releases がないため mise では版を
+固定できません。導入後の更新は herdr-app と `hc update` に任せ、版は固定しません。
+`--skip-tools` と同時に指定した場合は導入しません。herdr-app を Windows（WSL モード）や
+macOS に入れると、core も app のセットアップで入ります。
+
+設定は次の2つを symlink します。オプションを付けなくてもリンクだけは作ります。
+
+- `~/.config/herdr-core/config.toml`: `restore_screen` などの設定
+- `~/.config/herdr-core/templates/`: `hc run <名前> "<タスク>"` で起動するエージェントの役割。
+  `reviewer`（Codex、読み取り専用のレビュー）と `implementer`（Claude Code、実装）を置いています
+
+Codex を hc から起動するときは `codex --no-daemon` にします。付けないと、Codex の実行する
+コマンドが hc の端末の外で動きます。Claude Code は初めて開くフォルダで信頼の確認を求めるので、
+起動直後は `blocked` になります。
 
 ### herdr-app
 

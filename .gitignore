@@ -87,6 +87,12 @@
 /.config/herdr/*
 !/.config/herdr/config.toml
 
+!/.config/herdr-core/
+/.config/herdr-core/*
+!/.config/herdr-core/config.toml
+!/.config/herdr-core/templates/
+!/.config/herdr-core/templates/*.md
+
 !/.config/herdr-app/
 /.config/herdr-app/*
 !/.config/herdr-app/settings.json
