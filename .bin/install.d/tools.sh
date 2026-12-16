@@ -117,7 +117,15 @@ verify_tool() {
 install_writable_config() {
     local relative_path=$1
     shift
-    local destination="$HOME/$relative_path"
+    install_writable_file "$HOME/$relative_path" "$relative_path" "$@"
+}
+
+# Write the output of a command to DESTINATION as a real file. An existing,
+# different file is backed up to BACKUP_DIR/BACKUP_NAME first.
+install_writable_file() {
+    local destination=$1
+    local relative_path=$2
+    shift 2
     local staged
 
     if [ "$DRY_RUN" -eq 1 ]; then

@@ -7,10 +7,11 @@ BACKUP_DIR=
 LEGACY_CONFIG=0
 LEGACY_BIN=0
 INSTALL_TOOLS=1
+INSTALL_HERDR_APP=0
 
 usage() {
     cat <<'EOF'
-Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--help]
+Usage: install.sh [--dry-run] [--debug] [--skip-tools] [--with-herdr-app] [--help]
 
 Install the explicitly managed dotfiles into the current user's home, then
 install the command-line tools pinned in flake.lock into a dedicated Nix
@@ -22,6 +23,9 @@ Options:
   -n, --dry-run  Print changes without modifying files
   -d, --debug    Print each shell command while it runs
       --skip-tools   Skip Nix, mise tools, other optional tools and skills
+      --with-herdr-app
+                     Also install the Herdr app (the Windows app on WSL) and
+                     merge its settings.json; --skip-tools skips the install only
   -h, --help     Show this help
 EOF
 }
@@ -419,6 +423,7 @@ while [ "$#" -gt 0 ]; do
     -n | --dry-run) DRY_RUN=1 ;;
     -d | --debug) DEBUG=1 ;;
     --skip-tools) INSTALL_TOOLS=0 ;;
+    --with-herdr-app) INSTALL_HERDR_APP=1 ;;
     -h | --help)
         usage
         exit 0
@@ -448,7 +453,7 @@ esac
     die "the dotfiles repository must not be the home directory"
 
 # Tool installers live in separate files; tools.sh holds their shared helpers.
-for module in tools nix mise gh jq vite-plus cf claude codex antigravity skills; do
+for module in tools nix mise gh jq vite-plus cf claude codex antigravity herdr-app skills; do
     [ -f "$DOTDIR/.bin/install.d/$module.sh" ] ||
         die "installer module not found: $DOTDIR/.bin/install.d/$module.sh"
     . "$DOTDIR/.bin/install.d/$module.sh"
@@ -482,12 +487,14 @@ if [ "$INSTALL_TOOLS" -eq 1 ]; then
     install_claude_code
     install_codex
     install_antigravity
+    [ "$INSTALL_HERDR_APP" -eq 0 ] || install_herdr_app
     install_agent_skills
 else
     log "Skip tool installation: Nix and its profile, mise tools, Vite+, cf, Claude Code, Codex, Antigravity CLI, agent skills"
 fi
 configure_claude_code
 configure_codex_profile
+[ "$INSTALL_HERDR_APP" -eq 0 ] || configure_herdr_app
 print_wsl_voice_setup
 
 if [ -n "$BACKUP_DIR" ]; then

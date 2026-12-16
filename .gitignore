@@ -87,6 +87,10 @@
 /.config/herdr/*
 !/.config/herdr/config.toml
 
+!/.config/herdr-app/
+/.config/herdr-app/*
+!/.config/herdr-app/settings.json
+
 # Fonts installed by .bin/install.sh
 !/fonts/
 !/fonts/**

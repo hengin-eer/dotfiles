@@ -48,6 +48,7 @@ herdr integration install codex
 - Vite+（`vp`）が未導入の場合、公式インストーラで導入
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
+- `--with-herdr-app` を付けたときだけ、Herdr の GUI アプリ（herdr-app）を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
 
 ### Nix と mise
 
@@ -218,6 +219,31 @@ WezTermは端末エミュレーターとして引き続き使います。workspa
 操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
 移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
 pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
+
+### herdr-app
+
+herdr-app は herdr-core の端末を space・tab・pane で表示する GUI アプリです。Herdr（TUI）とは
+別に動くので、TUI はそのまま使えます。導入は opt-in です。
+
+```sh
+./.bin/install.sh --with-herdr-core --with-herdr-app
+```
+
+- **WSL**: Windows 版アプリを入れます。WSL から `powershell.exe` で公式の `install.ps1` を実行し、
+  `%LOCALAPPDATA%\Programs\herdr-app` に展開します。設定は Windows 側の
+  `%USERPROFILE%\.config\herdr-app\settings.json` にマージし、`wsl` に今のディストリビューション
+  （`$WSL_DISTRO_NAME`）を入れます。これでアプリは WSL モードで起動し、端末とファイルは WSL 側で動きます。
+  core は WSL の中に要ります。`--with-herdr-core` を付けるか、アプリの Setup で導入してください
+- **macOS・Linux**: 公式の `install.sh` で入れます（core がなければ一緒に入ります）。Intel Mac 向けの
+  ビルドはないため、警告を出して飛ばします。設定は `~/.config/herdr-app/settings.json` にマージします
+- **settings.json**: Claude Code と同じく、リポジトリの `.config/herdr-app/settings.json` を既定値にし、
+  既存の個人設定を優先してマージします。既定値は worktree の置き場所（`~/.herdr/worktrees`）だけです。
+  書き換える前のファイルは `~/.dotbackup/` に退避します
+- アプリと core の更新はアプリに任せます。版は固定しません。`--skip-tools` では導入を飛ばし、
+  設定のマージだけを行います
+
+`keys.json` は管理しません。一度でも編集すると、アプリの更新で新しい既定キーが入らなくなるためです。
+キーマップ・mods・layouts の同期は別の Issue で扱います。
 
 ### worktreeでの作業
 
