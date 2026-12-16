@@ -38,6 +38,11 @@ prefix_rule(
     justification = "Confirm with the user before removing a worktree.",
 )
 prefix_rule(
+    pattern = ["herdr-wt", "rm"],
+    decision = "prompt",
+    justification = "Confirm with the user before removing a worktree.",
+)
+prefix_rule(
     pattern = ["git", "reset"],
     decision = "prompt",
     justification = "Confirm with the user before resetting repository state.",

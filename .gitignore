@@ -12,6 +12,7 @@
 !/docs/
 /docs/*
 !/docs/git-workflow.md
+!/docs/herdr-wt.md
 
 # Shell and editor settings
 !/.bash_aliases
@@ -42,6 +43,7 @@
 /.bin/*
 !/.bin/git-nlog
 !/.bin/git-ndiff
+!/.bin/herdr-wt
 !/.bin/install.sh
 !/.bin/wezterm-sync-windows
 !/.bin/install.d/

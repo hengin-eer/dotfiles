@@ -43,7 +43,7 @@ for system_dir in /usr/bin /bin /usr/sbin /sbin; do
     [ -d "$system_dir" ] || continue
     for system_command in "$system_dir"/*; do
         name=${system_command##*/}
-        case "$name" in gh | go | jq | nix | nix-env | mise | claude | codex | agy | nvim | starship | vp | node | npx | cf | pnpm) continue ;; esac
+        case "$name" in hc | herdr-app | herdr-app.exe | gh | go | jq | nix | nix-env | mise | claude | codex | agy | nvim | starship | vp | node | npx | cf | pnpm) continue ;; esac
         [ -x "$system_command" ] && [ ! -e "$SYSTEM_BIN/$name" ] || continue
         ln -s "$system_command" "$SYSTEM_BIN/$name"
     done
@@ -67,6 +67,7 @@ setup_case() {
     mkdir -p "$REPO/.bin" "$REPO/.config" "$REPO/.codex/rules" \
         "$REPO/.vim" "$REPO/fonts" "$HOME_DIR/.vim/autoload" "$MOCK_BIN"
     cp "$DOTDIR/.bin/install.sh" "$REPO/.bin/install.sh"
+    cp "$DOTDIR/.bin/herdr-wt" "$REPO/.bin/herdr-wt"
     cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/flake.nix" "$DOTDIR/flake.lock" "$REPO/"
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
@@ -1183,6 +1184,146 @@ EOF
     printf 'ok - WSL WezTerm sync resolves paths, previews, confirms, backs up and preserves local files\n'
 }
 
+run_herdr_wt() {
+    (
+        cd "$REPO"
+        export HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN"
+        export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+        export HERDR_WT_ROOT="$CASE_ROOT/work trees" HERDR_WT_FIXTURE="$CASE_ROOT"
+        unset HERDR_APP
+        "$HOME_DIR/.bin/herdr-wt" "$@"
+    ) > "$OUTPUT" 2>&1
+}
+
+test_herdr_wt() {
+    local worktree worktree_parent app_log hc_log report status live_terminals
+    # Pin the parent context for each invocation regardless of the test runner.
+    local HC_TERMINAL_ID
+    export HC_TERMINAL_ID=
+    setup_case
+    app_log="$CASE_ROOT/app.log"
+    hc_log="$CASE_ROOT/hc.log"
+    worktree_parent="$(cd -P "$CASE_ROOT" && pwd -P)/work trees/repo"
+    worktree="$worktree_parent/feat-login"
+    report='Report with hc send t9 when done or stuck.'
+
+    (
+        export HOME="$HOME_DIR" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
+        git -C "$REPO" init -q -b main
+        git -C "$REPO" -c user.name=Test -c user.email=test@example.invalid commit -q --allow-empty -m initial
+    )
+    run_installer --skip-tools
+    [ -L "$HOME_DIR/.bin/herdr-wt" ] || fail 'herdr-wt was not linked'
+    cp "$TEST_JQ" "$MOCK_BIN/jq"
+
+    cat > "$MOCK_BIN/herdr-app" <<'EOF'
+#!/bin/sh
+fixture=$HERDR_WT_FIXTURE
+printf '[%s]' "$@" >> "$fixture/app.log"
+printf '\n' >> "$fixture/app.log"
+[ "${HERDR_TEST_WINDOW:-open}" = open ] || exit 1
+case "$1 ${2:-}" in
+    'ls ')
+        if [ -f "$fixture/spaces.json" ]; then
+            cat "$fixture/spaces.json"
+        else
+            printf '%s\n' '{"spaces":[],"recent":[]}'
+        fi
+        ;;
+    'do space.new')
+        jq -e '.focus == false and (.folder | startswith("/"))' >/dev/null <<EOF_JSON
+$3
+EOF_JSON
+        [ "$?" -eq 0 ] || exit 1
+        printf '%s\n' "$3" | jq -c '{spaces:[{id:"sp-test",name:.name,folder:.folder}]}' > "$fixture/spaces.json"
+        printf '%s\n' '{"space":"sp-test","tab":"tb-test","terminal":"t10"}'
+        ;;
+    'do space.select') [ "$3" = '{"id":"sp-test"}' ] ;;
+    'do space.close')
+        [ "$3" = '{"id":"sp-test","confirmed":true}' ] || exit 1
+        printf '%s\n' '{"spaces":[]}' > "$fixture/spaces.json"
+        ;;
+    *) exit 1 ;;
+esac
+EOF
+    cat > "$MOCK_BIN/hc" <<'EOF'
+#!/bin/sh
+printf '[%s]' "$@" >> "$HERDR_WT_FIXTURE/hc.log"
+printf '\n' >> "$HERDR_WT_FIXTURE/hc.log"
+case "$1" in
+    run) printf '%s\n' '{"address":"t11","state":"live"}' ;;
+    ls) printf '%s\n' "${HERDR_TEST_TERMINALS:-[]}" ;;
+    *) exit 1 ;;
+esac
+EOF
+    chmod +x "$MOCK_BIN/herdr-app" "$MOCK_BIN/hc"
+
+    HC_TERMINAL_ID=t9 run_herdr_wt new feat/login --base main --agent codex --task 'Implement login'
+    [ -d "$worktree" ] || fail 'new did not create the slash branch at the slug path'
+    assert_contains "$OUTPUT" 'Space: sp-test'
+    assert_contains "$OUTPUT" 'Terminal: t11'
+    assert_contains "$app_log" '[do][space.new]'
+    assert_contains "$hc_log" "[run][--bg][--name][wt-feat-login][--cwd][$worktree][--label][herdr.space=sp-test][--][codex][--no-daemon][Implement login $report]"
+
+    run_herdr_wt ls
+    assert_contains "$OUTPUT" "$(printf 'feat/login\t%s\tfeat/login\tsp-test' "$worktree")"
+    run_herdr_wt open feat/login
+    assert_contains "$app_log" '[do][space.select][{"id":"sp-test"}]'
+
+    status=0
+    run_herdr_wt rm main --force || status=$?
+    [ "$status" -eq 1 ] || fail 'rm must refuse the main worktree'
+    assert_contains "$OUTPUT" 'refusing to remove the main worktree'
+
+    run_herdr_wt rm feat/login
+    assert_contains "$app_log" '[do][space.close][{"id":"sp-test","confirmed":true}]'
+    [ "$(tail -n 1 "$app_log")" = '[ls]' ] || fail 'rm did not check whether the space closed'
+    [ ! -e "$worktree" ] || fail 'rm left the linked worktree'
+    git -C "$REPO" show-ref --verify --quiet refs/heads/feat/login || fail 'rm deleted the branch'
+
+    : > "$app_log"
+    : > "$hc_log"
+    HERDR_TEST_WINDOW=closed run_herdr_wt new feat/login --agent 'claude --test-flag' --task 'No parent'
+    [ -d "$worktree" ] || fail 'new with no app window did not reuse the branch'
+    [ "$(cat "$app_log")" = '[ls]' ] || fail 'new tried to create a space with no window'
+    [ "$(cat "$hc_log")" = "[run][--bg][--name][wt-feat-login][--cwd][$worktree][--][claude][--test-flag][No parent]" ] ||
+        fail 'an agent without a parent received unexpected arguments'
+    HERDR_TEST_WINDOW=closed run_herdr_wt open feat/login
+    assert_contains "$OUTPUT" "$worktree"
+    run_herdr_wt open feat/login
+    assert_contains "$OUTPUT" 'Space: sp-test'
+
+    : > "$app_log"
+    : > "$hc_log"
+    HC_TERMINAL_ID=t9 run_herdr_wt new feat/detached --agent claude --task 'Detached task' \
+        --name detached-agent --detach --no-space
+    [ ! -s "$app_log" ] || fail '--no-space contacted the app'
+    [ "$(cat "$hc_log")" = "[run][--bg][--name][detached-agent][--cwd][$worktree_parent/feat-detached][--outlive-parent][--][claude][Detached task]" ] ||
+        fail 'a detached agent received unexpected arguments'
+
+    live_terminals=$("$TEST_JQ" -nc --arg cwd "$worktree/subdir" \
+        '[{address:"t12",cwd:$cwd,state:"live"}]')
+    status=0
+    HERDR_TEST_TERMINALS="$live_terminals" run_herdr_wt rm feat/login || status=$?
+    [ "$status" -eq 1 ] && [ -d "$worktree" ] || fail 'rm did not protect live terminals'
+    assert_contains "$OUTPUT" 'live terminals are using'
+    HERDR_TEST_TERMINALS="$live_terminals" run_herdr_wt rm feat/login --force
+    [ ! -e "$worktree" ] || fail 'rm --force left the linked worktree'
+
+    : > "$hc_log"
+    HC_TERMINAL_ID=t9 run_herdr_wt new feat/no-task --agent claude --no-space
+    [ "$(cat "$hc_log")" = "[run][--bg][--name][wt-feat-no-task][--cwd][$worktree_parent/feat-no-task][--][claude]" ] ||
+        fail 'an agent without a task received a first message'
+
+    mv "$MOCK_BIN/hc" "$MOCK_BIN/hc.disabled"
+    status=0
+    run_herdr_wt new missing-hc --agent codex || status=$?
+    [ "$status" -eq 1 ] || fail 'new accepted --agent without hc'
+    assert_contains "$OUTPUT" '--agent requires hc'
+    [ ! -e "$CASE_ROOT/work trees/repo/missing-hc" ] || fail 'new changed the worktree with hc missing'
+    printf 'ok - herdr-wt links and manages worktrees, app spaces and child agents\n'
+}
+
 test_path_sh
 test_nix_path_and_certificates
 test_shell_starship_startup
@@ -1206,6 +1347,7 @@ test_agent_skills
 test_herdr_app_wsl
 test_herdr_app_unix
 test_wezterm_install_hint
+test_herdr_wt
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync
