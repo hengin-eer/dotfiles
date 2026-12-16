@@ -1,0 +1,378 @@
+#!/usr/bin/env bash
+set -o pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage:
+  herdr-wt new <branch> [--base REF] [--agent CMD] [--task TEXT] [--name NAME] [--detach] [--no-space]
+  herdr-wt ls
+  herdr-wt open <branch>
+  herdr-wt rm <branch> [--force]
+  herdr-wt help
+USAGE
+}
+
+message() {
+    local line
+    while IFS= read -r line; do
+        printf 'herdr-wt: %s\n' "$line" >&2
+    done <<< "$*"
+}
+
+die() { message "$@"; exit 1; }
+usage_error() { message "$* (see herdr-wt help)"; exit 2; }
+
+init_repo() {
+    local common_dir
+    common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
+        die 'run this command inside a Git repository'
+    repo=${common_dir%/.git}
+    repo=${repo##*/}
+    if [ "$repo" = .bare ]; then
+        repo=${common_dir%/*}
+        repo=${repo##*/}
+    fi
+    root=${HERDR_WT_ROOT:-"$HOME/.herdr/worktrees"}
+    case "$root" in
+        /*) ;;
+        *) root="$(pwd -P)/$root" ;;
+    esac
+    if [ -d "$root" ]; then
+        root=$(cd -P -- "$root" 2>/dev/null && pwd -P) || die 'cannot resolve worktree root'
+    fi
+}
+
+# NUL delimiters preserve paths containing whitespace and special characters.
+read_worktrees() {
+    local field
+    paths=() branches=()
+    while IFS= read -r -d '' field; do
+        case "$field" in
+            'worktree '*) paths+=("${field#worktree }"); branches+=('') ;;
+            'branch refs/heads/'*) branches[${#paths[@]}-1]=${field#branch refs/heads/} ;;
+            done) return 0 ;;
+        esac
+    done < <(git worktree list --porcelain -z 2>/dev/null && printf 'done\0')
+    die 'could not list Git worktrees'
+}
+
+find_worktree() {
+    local i
+    read_worktrees
+    for ((i = 0; i < ${#paths[@]}; i++)); do
+        if [ "${branches[i]}" = "$branch" ]; then
+            path=${paths[i]}
+            worktree_index=$i
+            return
+        fi
+    done
+    die "no worktree for branch $branch"
+}
+
+# On WSL the Windows app is not on PATH; its installer puts it under
+# %LOCALAPPDATA%\Programs\herdr-app.
+windows_app() {
+    local output line local_app_data= directory
+
+    grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null || return 1
+    command -v cmd.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1 || return 1
+    # cmd /u writes UTF-16LE to a pipe, preserving non-ASCII profile names.
+    output=$(cd / && cmd.exe /d /u /c 'set LOCALAPPDATA' 2>/dev/null |
+        iconv -f UTF-16LE -t UTF-8) || return 1
+    while IFS= read -r line; do
+        case "$line" in
+            [Ll][Oo][Cc][Aa][Ll][Aa][Pp][Pp][Dd][Aa][Tt][Aa]=*)
+                local_app_data=${line#*=}
+                local_app_data=${local_app_data%$'\r'}
+                break
+                ;;
+        esac
+    done <<< "$output"
+    case "$local_app_data" in
+        [a-zA-Z]:\\*) ;;
+        *) return 1 ;;
+    esac
+    directory=$(wslpath -u "$local_app_data") || return 1
+    [ -x "$directory/Programs/herdr-app/herdr-app.exe" ] || return 1
+    printf '%s\n' "$directory/Programs/herdr-app/herdr-app.exe"
+}
+
+load_spaces() {
+    local candidate data
+    app= spaces=
+    if [ "${HERDR_APP+x}" ]; then
+        candidate=$HERDR_APP
+    elif command -v herdr-app >/dev/null 2>&1; then
+        candidate=herdr-app
+    elif command -v herdr-app.exe >/dev/null 2>&1; then
+        candidate=herdr-app.exe
+    else
+        candidate=$(windows_app) || return 0
+    fi
+    command -v "$candidate" >/dev/null 2>&1 || return 0
+    data=$("$candidate" ls 2>/dev/null) || return 0
+    if ! command -v jq >/dev/null 2>&1; then
+        message 'warning: jq is unavailable; skipping Herdr app spaces'
+        return 0
+    fi
+    jq -e '.spaces | type == "array"' >/dev/null 2>&1 <<< "$data" ||
+        die 'invalid response from herdr-app ls'
+    app=$candidate spaces=$data
+}
+
+space_field() {
+    jq -r --arg folder "$1" --arg field "$2" \
+        'first(.spaces[] | select(.folder == $folder) | .[$field]) // empty' <<< "$spaces"
+}
+
+app_do() {
+    local result
+    result=$("$app" do "$1" "$2" 2>&1) ||
+        die "herdr-app $1 failed${result:+: $result}"
+    printf '%s\n' "$result"
+}
+
+create_space() {
+    local request result
+    request=$(jq -nc --arg name "$branch" --arg folder "$path" \
+        '{name: $name, folder: $folder, focus: false}') || die 'could not encode space request'
+    result=$(app_do space.new "$request") || exit 1
+    space_id=$(jq -er '.space | strings | select(length > 0)' 2>/dev/null <<< "$result") ||
+        die 'herdr-app space.new did not return a space ID'
+    printf 'Space: %s\n' "$space_id"
+}
+
+validate_branch() {
+    case "$branch" in
+        ''|-*) usage_error 'expected a branch name' ;;
+    esac
+    git check-ref-format "refs/heads/$branch" >/dev/null 2>&1 &&
+        git check-ref-format --branch "$branch" >/dev/null 2>&1 ||
+        usage_error "invalid branch name: $branch"
+}
+
+run_git_worktree() {
+    local result
+    result=$(git worktree "$@" 2>&1) || die "${result:-git worktree $1 failed}"
+}
+
+new_worktree() {
+    local branch=${1-} base=HEAD agent= task= name= slug path space_id=
+    local detach=false no_space=false checksum terminal result
+    local -a argv hc_args
+    validate_branch
+    shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            --base|--agent|--task|--name)
+                [ "$#" -ge 2 ] || usage_error "$1 needs a value"
+                case "$1" in
+                    --base)
+                        base=$2
+                        [ -n "$base" ] || usage_error '--base needs a ref'
+                        ;;
+                    --agent)
+                        agent=$2
+                        [ -n "$agent" ] || usage_error '--agent needs a command'
+                        ;;
+                    --task) task=$2 ;;
+                    --name)
+                        name=$2
+                        case "$name" in
+                            ''|*[!abcdefghijklmnopqrstuvwxyz0123456789_-]*)
+                                usage_error '--name must contain 1–32 lowercase ASCII letters, digits, hyphens or underscores'
+                                ;;
+                        esac
+                        [ "${#name}" -le 32 ] || usage_error '--name must be at most 32 characters'
+                        ;;
+                esac
+                shift 2
+                ;;
+            --detach) detach=true; shift ;;
+            --no-space) no_space=true; shift ;;
+            *) usage_error "unknown new option: $1" ;;
+        esac
+    done
+
+    if [ -n "$agent" ]; then
+        # Split on whitespace without treating shell syntax as code.
+        IFS=$' \t\n' read -r -d '' -a argv <<< "$agent"
+        [ "${#argv[@]}" -gt 0 ] || usage_error '--agent needs a command'
+        command -v hc >/dev/null 2>&1 || die '--agent requires hc on PATH'
+        if [ "${argv[0]}" = codex ]; then
+            argv=(codex --no-daemon "${argv[@]:1}")
+        fi
+    fi
+
+    init_repo
+    slug=$(printf '%s\n' "$branch" | LC_ALL=C sed -E 's/[^A-Za-z0-9._-]+/-/g; s/^-+//; s/-+$//') ||
+        die 'could not calculate worktree slug'
+    if [ -z "$slug" ]; then
+        checksum=$(printf '%s' "$branch" | cksum) || die 'could not calculate branch checksum'
+        slug=branch-${checksum%% *}
+    fi
+    case "$slug" in
+        .|..) die "branch $branch resolves to an unusable worktree slug: $slug" ;;
+    esac
+    path="${root%/}/$repo/$slug"
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        die "target path already exists: $path"
+    fi
+
+    if git show-ref --verify --quiet "refs/heads/$branch"; then
+        run_git_worktree add -- "$path" "$branch"
+    else
+        run_git_worktree add -b "$branch" -- "$path" "$base"
+    fi
+    path=$(cd -P -- "$path" 2>/dev/null && pwd -P) || die "cannot resolve worktree path: $path"
+    printf 'Path: %s\n' "$path"
+    if ! "$no_space"; then
+        load_spaces
+        if [ -n "$app" ]; then
+            create_space
+        fi
+    fi
+    if [ -n "$agent" ]; then
+        if [ -z "$name" ]; then
+            name=$(printf 'wt-%s' "$slug" | LC_ALL=C tr 'A-Z.' 'a-z-' | cut -c 1-32) ||
+                die 'could not calculate terminal name'
+        fi
+        hc_args=(run --bg --name "$name" --cwd "$path")
+        [ -z "$space_id" ] || hc_args+=(--label "herdr.space=$space_id")
+        if "$detach"; then
+            hc_args+=(--outlive-parent)
+        elif [ -n "$task" ] && [ -n "${HC_TERMINAL_ID:-}" ]; then
+            task+=" Report with hc send $HC_TERMINAL_ID when done or stuck."
+        fi
+        hc_args+=(-- "${argv[@]}")
+        [ -z "$task" ] || hc_args+=("$task")
+        result=$(hc "${hc_args[@]}" 2>&1) || die "hc run failed${result:+: $result}"
+        if command -v jq >/dev/null 2>&1; then
+            terminal=$(jq -er '.address | strings | select(length > 0)' 2>/dev/null <<< "$result") ||
+                die 'hc run did not return a terminal address'
+            printf 'Terminal: %s\n' "$terminal"
+        else
+            printf 'Terminal: %s\n' "$result"
+        fi
+    fi
+}
+
+list_worktrees() {
+    local i path space
+    init_repo
+    read_worktrees
+    load_spaces
+    for ((i = 1; i < ${#paths[@]}; i++)); do
+        path=${paths[i]}
+        case "$path" in
+            "${root%/}/"*) ;;
+            *) continue ;;
+        esac
+        printf '%s\t%s' "${branches[i]:-(detached)}" "$path"
+        if [ -n "$app" ]; then
+            space=$(space_field "$path" id) || die 'could not read app space ID'
+            if [ -n "$space" ]; then
+                printf '\t%s\t%s' "$(space_field "$path" name)" "$space"
+            fi
+        fi
+        printf '\n'
+    done
+}
+
+open_worktree() {
+    local branch=$1 path worktree_index space_id request
+    validate_branch
+    init_repo
+    find_worktree
+    load_spaces
+    printf '%s\n' "$path"
+    [ -n "$app" ] || return 0
+    space_id=$(space_field "$path" id) || die 'could not read app space ID'
+    if [ -n "$space_id" ]; then
+        request=$(jq -nc --arg id "$space_id" '{id: $id}') || die 'could not encode space request'
+        app_do space.select "$request" >/dev/null
+    else
+        create_space
+    fi
+}
+
+close_space() {
+    local space_id=$1 request deadline remaining present
+    request=$(jq -nc --arg id "$space_id" '{id: $id, confirmed: true}') ||
+        die 'could not encode space request'
+    app_do space.close "$request" >/dev/null || exit 1
+    deadline=$((SECONDS + 10))
+    remaining=$((deadline - SECONDS))
+    while [ "$remaining" -gt 0 ]; do
+        # Bound the wait even if an app query stalls. EOF before the NUL
+        # means ls failed because the window is no longer available.
+        if ! IFS= read -r -d '' -t "$remaining" spaces < <("$app" ls 2>/dev/null && printf '\0'); then
+            [ "$SECONDS" -lt "$deadline" ] && return 0
+            break
+        fi
+        present=$(jq -r --arg id "$space_id" '.spaces | any(.id == $id)' 2>/dev/null <<< "$spaces") ||
+            die 'could not check whether the app space closed'
+        [ "$present" != false ] || return 0
+        [ "$SECONDS" -lt "$deadline" ] && sleep 1
+        remaining=$((deadline - SECONDS))
+    done
+    die "timed out waiting for app space $space_id to close"
+}
+
+check_live_terminals() {
+    local result live
+    command -v hc >/dev/null 2>&1 || return 0
+    result=$(hc ls --json 2>/dev/null) || return 0
+    command -v jq >/dev/null 2>&1 || die 'jq is required to check live terminals; use --force to bypass'
+    live=$(jq -sr --arg path "$1" '
+        any(.. | objects | select(.state == "live") | .cwd | strings;
+            . == $path or startswith($path + "/"))
+    ' 2>/dev/null <<< "$result") || die 'could not read live terminals from hc ls'
+    [ "$live" != true ] || die "live terminals are using $1; close them or use --force"
+}
+
+remove_worktree() {
+    local branch=$1 path worktree_index space_id
+    local -a remove_args
+    validate_branch
+    init_repo
+    find_worktree
+    [ "$worktree_index" -ne 0 ] || die "refusing to remove the main worktree: $path"
+    load_spaces
+    if [ -n "$app" ]; then
+        space_id=$(space_field "$path" id) || die 'could not read app space ID'
+        [ -z "$space_id" ] || close_space "$space_id"
+    fi
+    remove_args=(remove)
+    if [ "${2-}" = --force ]; then
+        remove_args+=(--force)
+    else
+        check_live_terminals "$path"
+    fi
+    run_git_worktree "${remove_args[@]}" -- "$path"
+    printf 'Removed: %s\n' "$path"
+}
+
+case "${1-}" in
+    new) shift; new_worktree "$@" ;;
+    ls)
+        [ "$#" -eq 1 ] || usage_error 'ls takes no arguments'
+        list_worktrees
+        ;;
+    open)
+        [ "$#" -eq 2 ] || usage_error 'open needs exactly one branch'
+        open_worktree "$2"
+        ;;
+    rm)
+        if [ "$#" -ne 2 ] && { [ "$#" -ne 3 ] || [ "$3" != --force ]; }; then
+            usage_error 'rm needs a branch and optionally --force'
+        fi
+        remove_worktree "$2" "${3-}"
+        ;;
+    help|-h|--help)
+        [ "$#" -eq 1 ] || usage_error 'help takes no arguments'
+        usage
+        ;;
+    '') usage_error 'expected a command' ;;
+    *) usage_error "unknown command: $1" ;;
+esac

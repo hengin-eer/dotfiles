@@ -9,3 +9,5 @@ After explicit approval, use canonical leading-option forms such as `git push --
 Herdr's configured worktree root is `~/.herdr/worktrees` by default, as set in `.config/herdr/config.toml`. It may be overridden; inspect the active Herdr config and `git worktree list` before locating a checkout. Use Herdr or Git worktree commands to remove managed checkouts only after the user's explicit approval; do not delete directories manually.
 
 Keep each task in its own branch and worktree. Never run two tasks against the same checked-out branch.
+
+When herdr-app and herdr-core (`hc`) are in use, create worktrees with `herdr-wt new <branch>`. With `--agent` and `--task`, the agent in the new worktree starts as your `hc` child and is told to report back with `hc send` when done or stuck; wait for it with `hc wait --children` instead of polling. `herdr-wt rm` removes a worktree, so it needs the same explicit approval as any other worktree removal.

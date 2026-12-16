@@ -238,6 +238,30 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 しません。自然言語の共通指示は`.codex/AGENTS.md`から`~/.codex/AGENTS.md`へsymlink
 します。
 
+#### herdr-wt
+
+`herdr-wt`はGitのworktreeを作成し、Herdrアプリのウィンドウが開いていれば
+対応するspaceを作成します。アプリを起動していないときも、TUIや端末から使えます。
+作成先のルートは既定で`~/.herdr/worktrees`です。`HERDR_WT_ROOT`で変更できます。
+
+```bash
+herdr-wt new feat/login --base main --agent codex --task 'ログイン画面を実装する'
+herdr-wt ls
+herdr-wt open feat/login
+herdr-wt rm feat/login
+```
+
+`hc`の端末から`--agent`を付けて起動すると、子エージェントは親端末の終了時に終了します。
+作業が完了したときや行き詰まったときは、子エージェントに`hc send`で親端末へ
+報告するよう指示します。`--detach`を付けると子エージェントは親端末の終了後も動作し、
+報告の指示は追加されません。`--no-space`を付けるとspaceの作成を省略できます。
+`herdr-wt rm`は人の確認後に実行します。
+
+WSL では Windows 版アプリが PATH にないため、`%LOCALAPPDATA%\Programs\herdr-app\herdr-app.exe`
+を探して使います。別の場所にある場合は`HERDR_APP`で指定します（空にするとアプリを使いません）。
+Claude Code は初めて開くフォルダで信頼の確認を出すため、新しい worktree では起動直後に
+確認待ち（`blocked`）になります。アプリのタブか`hc attach`で応答してください。
+
 ### Claude Code・Codex CLIの設定
 
 Claude Codeの `keybindings.json` と `statusline.sh` を `~/.claude/` にファイル単位で

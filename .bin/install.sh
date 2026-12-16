@@ -197,6 +197,7 @@ managed_paths() {
 .codex/rules/herdr-git.rules|.codex/rules/herdr-git.rules
 .bin/git-nlog|.bin/git-nlog
 .bin/git-ndiff|.bin/git-ndiff
+.bin/herdr-wt|.bin/herdr-wt
 .bin/install.sh|.bin/install.sh
 .bin/wezterm-sync-windows|.bin/wezterm-sync-windows
 .config/nvim|.config/nvim
