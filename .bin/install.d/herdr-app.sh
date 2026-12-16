@@ -56,6 +56,8 @@ configure_herdr_app() {
             die 'cannot find %USERPROFILE% from WSL; check cmd.exe and wslpath'
         directory="$directory/.config/herdr-app"
         distro=${WSL_DISTRO_NAME:-}
+        [ -n "$distro" ] ||
+            printf 'warning: WSL_DISTRO_NAME is empty; choose this distro in herdr-app Settings > Machines\n' >&2
     else
         directory=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
     fi

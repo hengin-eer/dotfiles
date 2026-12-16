@@ -936,7 +936,7 @@ test_herdr_app_wsl() {
     setup_case
     write_fake_windows
     settings="$WIN_HOME/.config/herdr-app/settings.json"
-    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 run_installer
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME= run_installer
     [ ! -e "$HOME_DIR/powershell.log" ] || fail "herdr-app was installed without --with-herdr-app"
     [ ! -e "$settings" ] || fail "herdr-app settings were written without --with-herdr-app"
     printf 'ok - herdr-app is not installed or configured by default\n'
@@ -970,6 +970,14 @@ test_herdr_app_wsl() {
     FAKE_POWERSHELL_FAIL=1 TEST_KERNEL=5.15.0-microsoft-standard-WSL2 expect_failure --with-herdr-app
     assert_contains "$OUTPUT" "the official herdr-app installer failed"
     printf 'ok - a failed Windows installer stops the installer\n'
+
+    setup_case
+    write_fake_windows
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME= run_installer --with-herdr-app
+    assert_contains "$OUTPUT" "warning: WSL_DISTRO_NAME is empty"
+    [ "$("$TEST_JQ" -r 'has("wsl")' "$WIN_HOME/.config/herdr-app/settings.json")" = false ] ||
+        fail "an empty distro name was written to herdr-app settings"
+    printf 'ok - an unknown distro name warns instead of selecting a distro\n'
 }
 
 test_herdr_app_unix() {
