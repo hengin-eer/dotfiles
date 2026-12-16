@@ -12,6 +12,10 @@ CI（`.github/workflows/install.yml`）は `ubuntu-24.04`・`ubuntu-24.04-arm`�
 `macos-15-intel` で回帰テストを実行します。GNU と BSD で挙動が違うコマンド
 （`sed -i`・`readlink -f`・`date` など）や、Bash 3.2（macOS 標準）で使えない構文は避けてください。
 
+## Git の開発ルール
+
+ブランチ・コミット・PR・セルフレビューの流れは [docs/git-workflow.md](docs/git-workflow.md) に従います。
+
 ## 変更時の確認
 
 - 管理対象を増やすときは `.gitignore` のホワイトリストと `.bin/install.sh` の

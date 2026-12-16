@@ -74,7 +74,8 @@ setup_case() {
     mkdir -p "$CASE_ROOT/tmp"
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
         "$REPO/.config/herdr" "$REPO/.config/herdr-core/templates" \
-        "$REPO/.config/gh" "$REPO/.config/mise"
+        "$REPO/.config/herdr-app" "$REPO/.config/gh" "$REPO/.config/mise"
+    cp "$DOTDIR/.config/herdr-app/settings.json" "$REPO/.config/herdr-app/settings.json"
     cp "$DOTDIR/.config/mise/global.toml" "$REPO/.config/mise/global.toml"
     cat > "$REPO/.config/shell/path.sh" <<'EOF'
 PNPM_HOME="${PNPM_HOME:-$HOME/.local/share/pnpm}"
@@ -146,6 +147,7 @@ case "$url" in
     https://antigravity.google/cli/install.sh) tool=antigravity ;;
     https://vite.plus) tool=vite-plus ;;
     https://releases.herdr.dev/core/install.sh) tool=herdr-core ;;
+    https://releases.herdr.dev/app/install.sh) tool=herdr-app ;;
     *) exit 22 ;;
 esac
 if [ "$tool" = nix ]; then
@@ -943,6 +945,138 @@ EOF
     printf 'ok - dry-run and --skip-tools do not install agent skills\n'
 }
 
+# Offline stand-ins for the Windows side seen from WSL: cmd.exe answers
+# USERPROFILE and LOCALAPPDATA, and powershell.exe records its command and
+# creates the app the way the official install.ps1 does.
+write_fake_windows() {
+    WIN_HOME="$CASE_ROOT/Windows 利用者"
+    mkdir -p "$WIN_HOME/AppData/Local"
+    cat > "$MOCK_BIN/cmd.exe" <<'EOF'
+#!/bin/sh
+[ "$#" -eq 4 ] && [ "$1 $2 $3" = '/d /u /c' ] || exit 2
+case "$4" in
+    'set USERPROFILE') printf '%s\r\n' 'USERPROFILE=C:\Users\利用者' ;;
+    'set LOCALAPPDATA') printf '%s\r\n' 'LOCALAPPDATA=C:\Users\利用者\AppData\Local' 'LOCALAPPDATA_OTHER=C:\x' ;;
+    *) exit 2 ;;
+esac | iconv -f UTF-8 -t UTF-16LE
+EOF
+    cat > "$MOCK_BIN/wslpath" <<'EOF'
+#!/bin/sh
+[ "$#" -eq 2 ] && [ "$1" = -u ] || exit 2
+case "$2" in
+    'C:\Users\利用者') printf '%s\n' "$WIN_HOME" ;;
+    'C:\Users\利用者\AppData\Local') printf '%s\n' "$WIN_HOME/AppData/Local" ;;
+    *) exit 2 ;;
+esac
+EOF
+    cat > "$MOCK_BIN/powershell.exe" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/powershell.log"
+[ -z "${FAKE_POWERSHELL_FAIL:-}" ] || exit 1
+app="$WIN_HOME/AppData/Local/Programs/herdr-app"
+mkdir -p "$app"
+printf '#!/bin/sh\necho herdr-app 0.0.0\n' > "$app/herdr-app.exe"
+chmod +x "$app/herdr-app.exe"
+EOF
+    chmod +x "$MOCK_BIN/cmd.exe" "$MOCK_BIN/wslpath" "$MOCK_BIN/powershell.exe"
+    export WIN_HOME
+}
+
+test_herdr_app_wsl() {
+    local settings
+    setup_case
+    write_fake_windows
+    settings="$WIN_HOME/.config/herdr-app/settings.json"
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME= run_installer
+    [ ! -e "$HOME_DIR/powershell.log" ] || fail "herdr-app was installed without --with-herdr-app"
+    [ ! -e "$settings" ] || fail "herdr-app settings were written without --with-herdr-app"
+    printf 'ok - herdr-app is not installed or configured by default\n'
+
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME=Ubuntu run_installer --dry-run --with-herdr-app
+    assert_contains "$OUTPUT" "Install herdr-app on Windows with the official installer: https://releases.herdr.dev/app/install.ps1"
+    [ ! -e "$HOME_DIR/powershell.log" ] || fail "dry-run ran PowerShell"
+    [ ! -e "$settings" ] || fail "dry-run wrote herdr-app settings"
+
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME=Ubuntu run_installer --with-herdr-app
+    assert_contains "$HOME_DIR/powershell.log" "-NoProfile -ExecutionPolicy Bypass -Command"
+    assert_contains "$HOME_DIR/powershell.log" "Invoke-RestMethod 'https://releases.herdr.dev/app/install.ps1'"
+    assert_contains "$OUTPUT" "herdr-app is available on Windows: $WIN_HOME/AppData/Local/Programs/herdr-app/herdr-app.exe"
+    [ "$("$TEST_JQ" -r '.wsl + " " + .worktrees.directory' "$settings")" = "Ubuntu ~/.herdr/worktrees" ] ||
+        fail "herdr-app settings did not select the distro and worktree directory"
+    printf 'ok - --with-herdr-app installs the Windows app from WSL and selects the distro\n'
+
+    printf '{"zoom":1.2,"wsl":"Debian","worktrees":{"directory":"~/wt"}}\n' > "$settings"
+    : > "$HOME_DIR/powershell.log"
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME=Ubuntu run_installer --with-herdr-app
+    [ ! -s "$HOME_DIR/powershell.log" ] || fail "rerun ran the Windows installer again"
+    assert_contains "$OUTPUT" "herdr-app is already available on Windows"
+    [ "$("$TEST_JQ" -c . "$settings")" = '{"worktrees":{"directory":"~/wt"},"wsl":"Debian","zoom":1.2}' ] ||
+        fail "herdr-app settings merge replaced personal values"
+    find "$HOME_DIR/.dotbackup" -path '*/herdr-app/settings.json' | grep . >/dev/null ||
+        fail "the previous herdr-app settings were not backed up"
+    printf 'ok - rerun keeps the app and personal herdr-app settings\n'
+
+    setup_case
+    write_fake_windows
+    FAKE_POWERSHELL_FAIL=1 TEST_KERNEL=5.15.0-microsoft-standard-WSL2 expect_failure --with-herdr-app
+    assert_contains "$OUTPUT" "the official herdr-app installer failed"
+    printf 'ok - a failed Windows installer stops the installer\n'
+
+    setup_case
+    write_fake_windows
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 WSL_DISTRO_NAME= run_installer --with-herdr-app
+    assert_contains "$OUTPUT" "warning: WSL_DISTRO_NAME is empty"
+    [ "$("$TEST_JQ" -r 'has("wsl")' "$WIN_HOME/.config/herdr-app/settings.json")" = false ] ||
+        fail "an empty distro name was written to herdr-app settings"
+    printf 'ok - an unknown distro name warns instead of selecting a distro\n'
+
+    rm -f "$MOCK_BIN/powershell.exe"
+    rm -rf "$WIN_HOME/AppData/Local/Programs"
+    TEST_KERNEL=5.15.0-microsoft-standard-WSL2 expect_failure --with-herdr-app
+    assert_contains "$OUTPUT" "powershell.exe is not on PATH; enable WSL interop and appendWindowsPath"
+    printf 'ok - missing Windows commands are reported with the WSL setting to check\n'
+}
+
+test_herdr_app_unix() {
+    local settings
+    setup_case
+    settings="$HOME_DIR/.config/herdr-app/settings.json"
+    run_installer --with-herdr-app
+    assert_contains "$OUTPUT" "herdr-app is available: $HOME_DIR/.local/bin/herdr-app"
+    [ ! -e "$HOME_DIR/powershell.log" ] || fail "Linux ran PowerShell"
+    [ "$("$TEST_JQ" -c . "$settings")" = '{"worktrees":{"directory":"~/.herdr/worktrees"}}' ] ||
+        fail "herdr-app settings on Linux are not the defaults without wsl"
+    : > "$HOME_DIR/curl.log"
+    run_installer --with-herdr-app
+    assert_contains "$OUTPUT" "herdr-app is already available"
+    [ ! -s "$HOME_DIR/curl.log" ] || fail "rerun downloaded the herdr-app installer again"
+    printf 'ok - --with-herdr-app installs the app on Linux and macOS once\n'
+
+    setup_case
+    cp "$TEST_JQ" "$MOCK_BIN/jq"
+    run_installer --skip-tools --with-herdr-app
+    [ ! -e "$HOME_DIR/curl.log" ] || fail "--skip-tools downloaded the herdr-app installer"
+    assert_file "$HOME_DIR/.config/herdr-app/settings.json"
+    printf 'ok - --skip-tools skips the app install but still merges its settings\n'
+
+    # The real sysctl would make the result depend on the CI runner.
+    setup_case
+    cat > "$MOCK_BIN/sysctl" <<'EOF'
+#!/bin/sh
+[ "$1 $2" = '-n hw.optional.arm64' ] || exit 1
+printf '%s\n' "${FAKE_ARM64:-0}"
+EOF
+    chmod +x "$MOCK_BIN/sysctl"
+    TEST_OS=Darwin TEST_ARCH=x86_64 run_installer --dry-run --with-herdr-app
+    assert_contains "$OUTPUT" "warning: herdr-app has no build for Intel Macs; skipping it"
+    if grep -F "Install herdr-app with the official installer" "$OUTPUT" >/dev/null; then
+        fail "herdr-app was planned on an Intel Mac"
+    fi
+    FAKE_ARM64=1 TEST_OS=Darwin TEST_ARCH=x86_64 run_installer --dry-run --with-herdr-app
+    assert_contains "$OUTPUT" "Install herdr-app with the official installer: https://releases.herdr.dev/app/install.sh"
+    printf 'ok - herdr-app skips Intel Macs and still installs under Rosetta\n'
+}
+
 test_wezterm_install_hint() {
     setup_case
     run_installer --dry-run --skip-tools
@@ -1210,6 +1344,8 @@ test_tool_failures
 test_tool_interrupt_cleans_up installer
 test_tool_interrupt_cleans_up build
 test_agent_skills
+test_herdr_app_wsl
+test_herdr_app_unix
 test_wezterm_install_hint
 test_herdr_wt
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.

@@ -11,6 +11,7 @@
 !/flake.lock
 !/docs/
 /docs/*
+!/docs/git-workflow.md
 !/docs/herdr-wt.md
 
 # Shell and editor settings
@@ -93,6 +94,10 @@
 !/.config/herdr-core/config.toml
 !/.config/herdr-core/templates/
 !/.config/herdr-core/templates/*.md
+
+!/.config/herdr-app/
+/.config/herdr-app/*
+!/.config/herdr-app/settings.json
 
 # Fonts installed by .bin/install.sh
 !/fonts/
