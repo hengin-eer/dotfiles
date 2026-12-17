@@ -6,13 +6,15 @@ desktop と同じ space・タブで作業する手順です。IP アドレスや
 ## 仕組み
 
 ```text
-laptop                                         desktop
-┌──────────────────────────┐                 ┌──────────────────────────┐
-│ Windows: herdr-app       │                 │ Windows: herdr-app       │
-│   │ (WSL モード)          │                 │   │ (WSL モード)          │
-│ WSL: hc ── ssh ──────────┼── Tailscale ───▶│ WSL: sshd ── hc          │
-└──────────────────────────┘                 └──────────────────────────┘
+laptop                                   desktop
++------------------------+               +------------------------+
+| Windows: herdr-app     |               | Windows: herdr-app     |
+|   |                    |               |   |                    |
+| WSL: hc --- ssh -------+-- Tailscale ->| WSL: sshd --- hc       |
++------------------------+               +------------------------+
 ```
+
+どちらの app も WSL モードで動き、その WSL の core につながります。
 
 - space・タブ・端末の中身は desktop の core が持っています。同じ core を見る app は、
   laptop でも desktop でも同じ space が見え、入力もリアルタイムで同期します。
