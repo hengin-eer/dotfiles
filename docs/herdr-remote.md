@@ -96,7 +96,7 @@ laptop のスリープ・回線の切り替え・desktop の再起動で接続�
 
 ## 鍵の作成を desktop で実行してしまったとき
 
-鍵は接続する側（laptop）で作ります。desktop で手順 3 を実行してしまった場合は、desktop で
+鍵は接続する側（laptop）で作ります。desktop で「laptop の準備」の手順 3（鍵の作成と登録）を実行してしまった場合は、desktop で
 次の 3 つを片付けます。
 
 - `~/.ssh/id_ed25519_herdr` と `~/.ssh/id_ed25519_herdr.pub`
