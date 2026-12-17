@@ -269,6 +269,9 @@ herdr-app は herdr-core の端末を space・tab・pane で表示する GUI ア
 `keys.json` は管理しません。一度でも編集すると、アプリの更新で新しい既定キーが入らなくなるためです。
 キーマップ・mods・layouts の同期は別の Issue で扱います。
 
+laptop の app から desktop の core につなぎ、同じ space で作業する手順は
+[docs/herdr-remote.md](docs/herdr-remote.md) にまとめています。
+
 ### worktreeでの作業
 
 Herdrでworktreeを作る前に、親workspaceで意図したベースブランチ（通常は`main`）へ
