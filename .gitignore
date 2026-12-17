@@ -12,6 +12,7 @@
 !/docs/
 /docs/*
 !/docs/git-workflow.md
+!/docs/herdr-remote.md
 !/docs/herdr-wt.md
 
 # Shell and editor settings
