@@ -20,6 +20,7 @@ CI（`.github/workflows/install.yml`）は `ubuntu-24.04`・`ubuntu-24.04-arm`�
 - ドキュメントや手順は herdr-app を前提に書きます。TUI の話は補助として短く添えます。
 - TUI 専用の機能やキー操作を新しく足しません。既存のものは動作を保ち、削除は別の Issue で判断します。
 - 作業は herdr-app の space（worktree）で行います。詳細は [README](README.md#herdr-app) を参照します。
+- herdr-app が使えないときは、TUI など別の手段へ勝手に切り替えず、作業を止めて状況を人に伝えます。
 
 ## Git の開発ルール
 

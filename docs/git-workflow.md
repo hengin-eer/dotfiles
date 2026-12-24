@@ -9,7 +9,7 @@
 - worktree は `~/.herdr/worktrees/<repo>/<branch>` に作ります。herdr-app の space から作るか、
   `herdr-wt new <branch>` を使います（[docs/herdr-wt.md](herdr-wt.md)）。同じブランチを複数の
   worktree で使い回しません。
-- herdr-app が使えないときは、Herdr の TUI など別の手段に切り替えず、作業を止めて状況を人に伝えます。
+- herdr-app が使えないときの扱いは [AGENTS.md](../AGENTS.md#herdr-の使い方) に従います。
 
 ## コミット
 

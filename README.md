@@ -212,10 +212,8 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 ### Herdr
 
 > [!NOTE]
-> **このリポジトリでは、通常の操作に GUI の herdr-app を使います**（[herdr-app](#herdr-app)）。
-> Herdr の TUI（このセクションの内容）は、普段は使わない補助手段です。
-> 新しい手順や機能は herdr-app を前提に書き、TUI は herdr-app が使えないときの
-> 回避策として残します。
+> 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
+> 普段は使わない補助手段です。扱いの方針は [AGENTS.md](AGENTS.md#herdr-の使い方) を参照してください。
 
 ここでは補助手段である TUI（`herdr` コマンド）について説明します。
 Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
