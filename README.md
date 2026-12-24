@@ -12,7 +12,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 
 - Bash・zsh、Vim、EditorConfig
 - Neovim、WezTerm（端末エミュレーター）
-- Herdr（ターミナルマルチプレクサーとworktree管理。通常はGUIのherdr-appを使い、TUIは補助用）
+- Herdr（herdr-app・herdr-core・TUIと、worktree管理の`herdr-wt`。通常はherdr-appを使います）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
@@ -34,7 +34,7 @@ cd ~/dotfiles
 ./.bin/install.sh --dry-run
 ./.bin/install.sh
 . ~/.config/shell/path.sh
-herdr integration install codex
+herdr integration install codex   # Codexの連携設定（Herdr TUIと同じ`herdr`コマンド）
 ```
 
 インストーラは以下を行います。
@@ -49,13 +49,13 @@ herdr integration install codex
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 - `--with-herdr-core` を付けたときだけ、herdr-core（`hc`）を公式インストーラで導入（[herdr-core](#herdr-core)）
-- `--with-herdr-app` を付けたときだけ、Herdr の GUI アプリ（herdr-app）を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
+- `--with-herdr-app` を付けたときだけ、GUI の herdr-app を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
 
 ### Nix と mise
 
-- **Nix** は gh、jq、Starship、Herdr、Neovim、mise 本体を管理します。
+- **Nix** は gh、jq、Starship、Herdr TUI（`herdr`コマンド）、Neovim、mise 本体を管理します。
   `flake.lock` は Linux と Apple Silicon Mac に nixpkgs 26.11、Intel Mac に
-  `nixpkgs-26.05-darwin` を指定しています。Herdr は公式配布の SHA-256 を固定しています。
+  `nixpkgs-26.05-darwin` を指定しています。Herdr TUI は公式配布の SHA-256 を固定しています。
 - **mise** は Go、Node.js、npm、pnpm、Marp CLI を管理します。
   `.config/mise/global.toml` を `~/.config/mise/config.toml` にリンクします。
   npm は Node.js 同梱版より先に選ばれるようにします。pnpm と Marp CLI は Intel Mac でも
@@ -67,7 +67,7 @@ Nix の experimental features は実行時だけ有効にします。
 mise の shim は専用プロファイルの mise を指すよう再生成します。
 `mise install` に失敗した場合は、原因を表示してセットアップを停止します。
 mise 本体は Nix で更新するため、`mise self-update` は使いません。以前 mise で導入した
-gh・jq・Starship・Herdr は不要になるので、`mise ls` で版を確認して `mise uninstall` で削除できます。
+gh・jq・Starship・Herdr TUI は不要になるので、`mise ls` で版を確認して `mise uninstall` で削除できます。
 
 Nix の新規導入は systemd が動く Linux / WSL2 と Apple Silicon Mac でデーモン構成、
 systemd がない Linux / WSL2 でシングルユーザー構成を使います。Intel Mac は Nix 2.35.2 の
@@ -276,10 +276,10 @@ herdr-app は herdr-core の端末を space・tab・pane で表示する GUI ア
 
 ### worktreeでの作業
 
-Herdrでworktreeを作る前に、親workspaceで意図したベースブランチ（通常は`main`）へ
-移動し、最新化して作業ツリーをcleanにします。Herdrは既定で作成元のworkspaceの
+herdr-appでworktreeを作る前に、親のspaceで意図したベースブランチ（通常は`main`）へ
+移動し、最新化して作業ツリーをcleanにします。既定では作成元のspaceの
 `HEAD`から新しいブランチを切ります。別の基準が必要ならworktree作成時にbaseを指定します。
-つまり、どのブランチをベースにするかは親workspaceの状態または明示したbaseで決まり、
+つまり、どのブランチをベースにするかは親spaceの状態または明示したbaseで決まり、
 常に自動で`main`になるわけではありません。
 
 各worktreeは独立した作業ディレクトリとindexを持つため、そこで通常のCLIやGitコマンドを
@@ -295,7 +295,7 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 
 #### herdr-wt
 
-`herdr-wt`はworktreeの作成・削除と、Herdrアプリのspaceの作成・選択・終了をまとめて行います。
+`herdr-wt`はworktreeの作成・削除と、herdr-appのspaceの作成・選択・終了をまとめて行います。
 `--agent`を付けると、作成したworktreeでエージェントも起動します。アプリを起動していないときも
 使えます。使い方は[docs/herdr-wt.md](docs/herdr-wt.md)を参照してください。
 
