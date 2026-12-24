@@ -1,6 +1,6 @@
 # herdr-app worktree Git workflow
 
-In a worktree managed by herdr-app (or the Herdr TUI, which is only a fallback), complete implementation, verification, commits, pushes, and pull-request creation without waiting for an extra checkpoint.
+In a worktree managed by herdr-app, complete implementation, verification, commits, pushes, and pull-request creation without waiting for an extra checkpoint.
 
 Before any merge, rebase, local or remote branch deletion, worktree removal, force-push, `git reset`, or `git clean`, stop and ask the user for explicit approval for that specific operation. Detect destructive intent regardless of option order or syntax, including `git push --force` / `-f`, remote deletion with `--delete` / `-d`, and deletion refspecs such as `:branch`. Do not infer approval from a request to finish a pull request, and do not bypass this pause with an alternate command or wrapper.
 
