@@ -70,7 +70,13 @@ jobs:
             test "$(command -v "$tool")" = "$XDG_DATA_HOME/mise/shims/$tool"
           done
           version() {
-            awk -F ' = "' -v key="$1" '$1 == key { sub(/"$/, "", $2); print $2 }' "$XDG_CONFIG_HOME/mise/config.toml"
+            # Read both `key = "1.2.3"` and `key = { version = "1.2.3", ... }`.
+            awk -v key="$1" 'index($0, key " = ") == 1 {
+              v = $0
+              if (match(v, /version = "[^"]*"/)) v = substr(v, RSTART + 11, RLENGTH - 12)
+              else { sub(/^[^=]*= "/, "", v); sub(/".*$/, "", v) }
+              print v
+            }' "$XDG_CONFIG_HOME/mise/config.toml"
           }
           test "$(node --version)" = "v$(version node)"
           test "$(npm --version)" = "$(version '"npm:npm"')"
