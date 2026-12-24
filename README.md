@@ -298,14 +298,13 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 > 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
 > 普段は使わない補助手段です。扱いの方針は [AGENTS.md](AGENTS.md#herdr-の使い方) を参照してください。
 
-ここでは補助手段である TUI（`herdr` コマンド）について説明します。
-Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
+Herdr TUI（`herdr` コマンド）は Nix プロファイルから起動します。Herdr TUIの設定ファイルだけを
 `~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
-Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
+Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skill（TUIを操作するスキル）は
 `agent-skills.json`からグローバルに導入します。
 
 WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
-操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
+操作はHerdr TUIが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
 移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
 pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
 
