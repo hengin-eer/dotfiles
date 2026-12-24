@@ -12,7 +12,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 
 - Bash・zsh、Vim、EditorConfig
 - Neovim、WezTerm（端末エミュレーター）
-- Herdr（ターミナルマルチプレクサーとworktree管理）
+- Herdr（ターミナルマルチプレクサーとworktree管理。通常はGUIのherdr-appを使い、TUIは補助用）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
@@ -211,6 +211,13 @@ WezTerm のログインシェルで共通の PATH 設定が読み込まれるた
 
 ### Herdr
 
+> [!NOTE]
+> **このリポジトリでは、通常の操作に GUI の herdr-app を使います**（[herdr-app](#herdr-app)）。
+> Herdr の TUI（このセクションの内容）は非推奨ではありませんが、あまり使いません。
+> 新しい手順や機能は herdr-app を前提に書き、TUI は従来の操作や、GUI を使えない環境
+> （SSH 先など）での補助手段として残します。
+
+ここでは補助手段である TUI（`herdr` コマンド）について説明します。
 Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
 `~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
 Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
@@ -224,8 +231,8 @@ pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`
 ### herdr-core
 
 herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
-GUI の herdr-app はこの core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
-TUI はそのまま使えます。
+通常使う GUI の herdr-app は、この core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
+TUI を併用しても干渉しません。
 
 導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
 なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
@@ -246,8 +253,8 @@ Codex を hc から起動するときは `codex --no-daemon` にします。付�
 
 ### herdr-app
 
-herdr-app は herdr-core の端末を space・tab・pane で表示する GUI アプリです。Herdr（TUI）とは
-別に動くので、TUI はそのまま使えます。導入は opt-in です。
+herdr-app は herdr-core の端末を space・tab・pane で表示する GUI アプリで、このリポジトリで
+通常使う画面です。Herdr（TUI）とは別に動くので、TUI を併用しても干渉しません。導入は opt-in です。
 
 ```sh
 ./.bin/install.sh --with-herdr-core --with-herdr-app

@@ -1,7 +1,7 @@
 # herdr-wt
 
 `herdr-wt`（`.bin/herdr-wt`）は Git の worktree を作成し、Herdr アプリのウィンドウが
-開いていれば対応する space を作成します。アプリを起動していないときも、TUI や端末から使えます。
+開いていれば対応する space を作成します。通常は herdr-app の端末から使います。アプリを起動していないときや、補助的に使う TUI からも使えます。
 
 ## 使い方
 
@@ -32,7 +32,7 @@ herdr-wt rm feat/login
 
 ## 作成先
 
-worktree は `<root>/<repo>/<slug>` に作成します。Herdr の TUI やアプリの worktree 機能と
+worktree は `<root>/<repo>/<slug>` に作成します。herdr-app や、補助的に使う Herdr の TUI の worktree 機能と
 同じ配置です。
 
 - `root` は既定で `~/.herdr/worktrees` です。`HERDR_WT_ROOT` で変更できます。
