@@ -217,7 +217,7 @@ Herdr は次の3つで構成され、使い方が異なります。このリポ�
 | --- | --- | --- |
 | [herdr-app](#herdr-app) | space・tab・pane で端末を表示する GUI | 通常はこれを使う |
 | [herdr-core](#herdr-core)（`hc`） | app が接続する、閉じても動き続ける端末の実行環境 | app の接続先として入れる |
-| [Herdr TUI](#herdr-tui補助手段)（`herdr`） | 端末の中で動くマルチプレクサー | 普段は使わない補助手段 |
+| [Herdr TUI](#herdr-tui)（`herdr`） | 端末の中で動くマルチプレクサー | 普段は使わない補助手段 |
 
 ### herdr-app
 
@@ -292,7 +292,7 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 `--agent`を付けると、作成したworktreeでエージェントも起動します。アプリを起動していないときも
 使えます。使い方は[docs/herdr-wt.md](docs/herdr-wt.md)を参照してください。
 
-### Herdr TUI（補助手段）
+### Herdr TUI
 
 > [!NOTE]
 > 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
