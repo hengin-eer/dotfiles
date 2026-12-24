@@ -209,45 +209,15 @@ WezTerm が直接読み込みます。`wezterm ls-fonts` で FiraCode Nerd Font 
 WezTerm のログインシェルで共通の PATH 設定が読み込まれるため、
 セットアップ済みの `nvim` や `claude` をそのまま実行できます。
 
-### Herdr
+### Herdr の構成
 
-> [!NOTE]
-> 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
-> 普段は使わない補助手段です。扱いの方針は [AGENTS.md](AGENTS.md#herdr-の使い方) を参照してください。
+Herdr は次の3つで構成され、使い方が異なります。このリポジトリでは herdr-app を通常使います。
 
-ここでは補助手段である TUI（`herdr` コマンド）について説明します。
-Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
-`~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
-Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
-`agent-skills.json`からグローバルに導入します。
-
-WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
-操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
-移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
-pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
-
-### herdr-core
-
-herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
-通常使う GUI の herdr-app は、この core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
-TUI を併用しても干渉しません。
-
-導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
-なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
-`~/.local/bin/herdr-core` と `hc` を入れます。GitHub Releases がないため mise では版を
-固定できません。導入後の更新は herdr-app と `hc update` に任せ、版は固定しません。
-`--skip-tools` と同時に指定した場合は導入しません。herdr-app を Windows（WSL モード）や
-macOS に入れると、core も app のセットアップで入ります。
-
-設定は次の2つを symlink します。オプションを付けなくてもリンクだけは作ります。
-
-- `~/.config/herdr-core/config.toml`: `restore_screen` などの設定
-- `~/.config/herdr-core/templates/`: `hc run <名前> "<タスク>"` で起動するエージェントの役割。
-  `reviewer`（Codex、読み取り専用のレビュー）と `implementer`（Claude Code、実装）を置いています
-
-Codex を hc から起動するときは `codex --no-daemon` にします。付けないと、Codex の実行する
-コマンドが hc の端末の外で動きます。Claude Code は初めて開くフォルダで信頼の確認を求めるので、
-起動直後は `blocked` になります。
+| 名前 | 役割 | 位置づけ |
+| --- | --- | --- |
+| [herdr-app](#herdr-app) | space・tab・pane で端末を表示する GUI | 通常はこれを使う |
+| [herdr-core](#herdr-core)（`hc`） | app が接続する、閉じても動き続ける端末の実行環境 | app の接続先として入れる |
+| [Herdr TUI](#herdr-tui補助手段)（`herdr`） | 端末の中で動くマルチプレクサー | 普段は使わない補助手段 |
 
 ### herdr-app
 
@@ -274,6 +244,29 @@ herdr-app は herdr-core の端末を space・tab・pane で表示する GUI ア
 `keys.json` は管理しません。一度でも編集すると、アプリの更新で新しい既定キーが入らなくなるためです。
 キーマップ・mods・layouts の同期は別の Issue で扱います。
 
+### herdr-core
+
+herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
+通常使う GUI の herdr-app は、この core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
+TUI を併用しても干渉しません。
+
+導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
+なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
+`~/.local/bin/herdr-core` と `hc` を入れます。GitHub Releases がないため mise では版を
+固定できません。導入後の更新は herdr-app と `hc update` に任せ、版は固定しません。
+`--skip-tools` と同時に指定した場合は導入しません。herdr-app を Windows（WSL モード）や
+macOS に入れると、core も app のセットアップで入ります。
+
+設定は次の2つを symlink します。オプションを付けなくてもリンクだけは作ります。
+
+- `~/.config/herdr-core/config.toml`: `restore_screen` などの設定
+- `~/.config/herdr-core/templates/`: `hc run <名前> "<タスク>"` で起動するエージェントの役割。
+  `reviewer`（Codex、読み取り専用のレビュー）と `implementer`（Claude Code、実装）を置いています
+
+Codex を hc から起動するときは `codex --no-daemon` にします。付けないと、Codex の実行する
+コマンドが hc の端末の外で動きます。Claude Code は初めて開くフォルダで信頼の確認を求めるので、
+起動直後は `blocked` になります。
+
 ### worktreeでの作業
 
 herdr-appでworktreeを作る前に、親のspaceで意図したベースブランチ（通常は`main`）へ
@@ -298,6 +291,23 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 `herdr-wt`はworktreeの作成・削除と、herdr-appのspaceの作成・選択・終了をまとめて行います。
 `--agent`を付けると、作成したworktreeでエージェントも起動します。アプリを起動していないときも
 使えます。使い方は[docs/herdr-wt.md](docs/herdr-wt.md)を参照してください。
+
+### Herdr TUI（補助手段）
+
+> [!NOTE]
+> 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
+> 普段は使わない補助手段です。扱いの方針は [AGENTS.md](AGENTS.md#herdr-の使い方) を参照してください。
+
+ここでは補助手段である TUI（`herdr` コマンド）について説明します。
+Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
+`~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
+Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
+`agent-skills.json`からグローバルに導入します。
+
+WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
+操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
+移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
+pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
 
 ### Claude Code・Codex CLIの設定
 
