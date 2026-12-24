@@ -6,8 +6,10 @@
 
 - 1つの作業に1つのブランチと worktree を使います。`main` へ直接コミットしません。
 - ブランチ名は `feat/<内容>`・`fix/<内容>`・`docs/<内容>` のように種類を先頭に付けます。
-- worktree は `~/.herdr/worktrees/<repo>/<branch>` に作ります（`herdr worktree create` または
-  `herdr-wt new`）。同じブランチを複数の worktree で使い回しません。
+- worktree は `~/.herdr/worktrees/<repo>/<branch>` に作ります。herdr-app の space から作るか、
+  `herdr-wt new <branch>` を使います（[docs/herdr-wt.md](herdr-wt.md)）。同じブランチを複数の
+  worktree で使い回しません。
+- herdr-app が使えないときの扱いは [AGENTS.md](../AGENTS.md#herdr-の使い方) に従います。
 
 ## コミット
 

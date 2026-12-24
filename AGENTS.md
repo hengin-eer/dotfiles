@@ -12,6 +12,16 @@ CI（`.github/workflows/install.yml`）は `ubuntu-24.04`・`ubuntu-24.04-arm`�
 `macos-15-intel` で回帰テストを実行します。GNU と BSD で挙動が違うコマンド
 （`sed -i`・`readlink -f`・`date` など）や、Bash 3.2（macOS 標準）で使えない構文は避けてください。
 
+## Herdr の使い方
+
+このリポジトリでは、GUI の herdr-app を通常の操作画面として使います。Herdr の TUI は、普段は使わない補助手段です。
+herdr-app が使えないときに人が判断して使う回避策で、エージェントが自分の判断で切り替えることはしません。
+
+- ドキュメントや手順は herdr-app を前提に書きます。TUI の話は補助として短く添えます。
+- TUI 専用の機能やキー操作を新しく足しません。既存のものは動作を保ち、削除は別の Issue で判断します。
+- 作業は herdr-app の space（worktree）で行います。詳細は [README](README.md#herdr-app) を参照します。
+- herdr-app が使えないときは、TUI など別の手段へ勝手に切り替えず、作業を止めて状況を人に伝えます。
+
 ## Git の開発ルール
 
 ブランチ・コミット・PR・セルフレビューの流れは [docs/git-workflow.md](docs/git-workflow.md) に従います。

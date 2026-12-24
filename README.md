@@ -12,7 +12,7 @@ dotfilesです。LinuxとmacOSへのインストールに対応しています�
 
 - Bash・zsh、Vim、EditorConfig
 - Neovim、WezTerm（端末エミュレーター）
-- Herdr（ターミナルマルチプレクサーとworktree管理）
+- Herdr（herdr-app・herdr-core・TUIと、worktree管理の`herdr-wt`。通常はherdr-appを使います）
 - Claude Codeのキー・statusline・設定の初期値と、Codex CLIの共有プロファイル
 - エージェントスキルの一覧（`agent-skills.json`）
 - GitHub CLIの`config.yml`（`hosts.yml`は管理しない）
@@ -34,7 +34,7 @@ cd ~/dotfiles
 ./.bin/install.sh --dry-run
 ./.bin/install.sh
 . ~/.config/shell/path.sh
-herdr integration install codex
+herdr integration install codex   # Codexの連携設定（Herdr TUIと同じ`herdr`コマンド）
 ```
 
 インストーラは以下を行います。
@@ -49,13 +49,13 @@ herdr integration install codex
 - Cloudflare CLI（`cf`）を pnpm で導入し、実行するたびに npm の `latest` タグに更新
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 - `--with-herdr-core` を付けたときだけ、herdr-core（`hc`）を公式インストーラで導入（[herdr-core](#herdr-core)）
-- `--with-herdr-app` を付けたときだけ、Herdr の GUI アプリ（herdr-app）を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
+- `--with-herdr-app` を付けたときだけ、GUI の herdr-app を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
 
 ### Nix と mise
 
-- **Nix** は gh、jq、Starship、Herdr、Neovim、mise 本体を管理します。
+- **Nix** は gh、jq、Starship、Herdr TUI（`herdr`コマンド）、Neovim、mise 本体を管理します。
   `flake.lock` は Linux と Apple Silicon Mac に nixpkgs 26.11、Intel Mac に
-  `nixpkgs-26.05-darwin` を指定しています。Herdr は公式配布の SHA-256 を固定しています。
+  `nixpkgs-26.05-darwin` を指定しています。Herdr TUI は公式配布の SHA-256 を固定しています。
 - **mise** は Go、Node.js、npm、pnpm、Marp CLI を管理します。
   `.config/mise/global.toml` を `~/.config/mise/config.toml` にリンクします。
   npm は Node.js 同梱版より先に選ばれるようにします。pnpm と Marp CLI は Intel Mac でも
@@ -67,7 +67,7 @@ Nix の experimental features は実行時だけ有効にします。
 mise の shim は専用プロファイルの mise を指すよう再生成します。
 `mise install` に失敗した場合は、原因を表示してセットアップを停止します。
 mise 本体は Nix で更新するため、`mise self-update` は使いません。以前 mise で導入した
-gh・jq・Starship・Herdr は不要になるので、`mise ls` で版を確認して `mise uninstall` で削除できます。
+gh・jq・Starship・Herdr TUI は不要になるので、`mise ls` で版を確認して `mise uninstall` で削除できます。
 
 Nix の新規導入は systemd が動く Linux / WSL2 と Apple Silicon Mac でデーモン構成、
 systemd がない Linux / WSL2 でシングルユーザー構成を使います。Intel Mac は Nix 2.35.2 の
@@ -209,45 +209,20 @@ WezTerm が直接読み込みます。`wezterm ls-fonts` で FiraCode Nerd Font 
 WezTerm のログインシェルで共通の PATH 設定が読み込まれるため、
 セットアップ済みの `nvim` や `claude` をそのまま実行できます。
 
-### Herdr
+### Herdr の構成
 
-Herdr は Nix プロファイルから起動します。Herdrの設定ファイルだけを
-`~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
-Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skillは
-`agent-skills.json`からグローバルに導入します。
+Herdr は次の3つで構成され、使い方が異なります。このリポジトリでは herdr-app を通常使います。
 
-WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
-操作はHerdrが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
-移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
-pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
-
-### herdr-core
-
-herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
-GUI の herdr-app はこの core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
-TUI はそのまま使えます。
-
-導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
-なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
-`~/.local/bin/herdr-core` と `hc` を入れます。GitHub Releases がないため mise では版を
-固定できません。導入後の更新は herdr-app と `hc update` に任せ、版は固定しません。
-`--skip-tools` と同時に指定した場合は導入しません。herdr-app を Windows（WSL モード）や
-macOS に入れると、core も app のセットアップで入ります。
-
-設定は次の2つを symlink します。オプションを付けなくてもリンクだけは作ります。
-
-- `~/.config/herdr-core/config.toml`: `restore_screen` などの設定
-- `~/.config/herdr-core/templates/`: `hc run <名前> "<タスク>"` で起動するエージェントの役割。
-  `reviewer`（Codex、読み取り専用のレビュー）と `implementer`（Claude Code、実装）を置いています
-
-Codex を hc から起動するときは `codex --no-daemon` にします。付けないと、Codex の実行する
-コマンドが hc の端末の外で動きます。Claude Code は初めて開くフォルダで信頼の確認を求めるので、
-起動直後は `blocked` になります。
+| 名前 | 役割 | 位置づけ |
+| --- | --- | --- |
+| [herdr-app](#herdr-app) | space・tab・pane で端末を表示する GUI | 通常はこれを使う |
+| [herdr-core](#herdr-core)（`hc`） | app が接続する、閉じても動き続ける端末の実行環境 | app の接続先として入れる |
+| [Herdr TUI](#herdr-tui)（`herdr`） | 端末の中で動くマルチプレクサー | 普段は使わない補助手段 |
 
 ### herdr-app
 
-herdr-app は herdr-core の端末を space・tab・pane で表示する GUI アプリです。Herdr（TUI）とは
-別に動くので、TUI はそのまま使えます。導入は opt-in です。
+herdr-app は herdr-core の端末を space・tab・pane で表示する GUI アプリで、このリポジトリで
+通常使う画面です。Herdr（TUI）とは別に動くので、TUI を併用しても干渉しません。導入は opt-in です。
 
 ```sh
 ./.bin/install.sh --with-herdr-core --with-herdr-app
@@ -272,12 +247,35 @@ herdr-app は herdr-core の端末を space・tab・pane で表示する GUI ア
 laptop の app から desktop の core につなぎ、同じ space で作業する手順は
 [docs/herdr-remote.md](docs/herdr-remote.md) にまとめています。
 
+### herdr-core
+
+herdr-core（`hc`）は、エージェントやプログラムを閉じても動き続ける端末で実行します。
+通常使う GUI の herdr-app は、この core に接続して画面を出します。Herdr（TUI）とは別のサーバーなので、
+TUI を併用しても干渉しません。
+
+導入は opt-in です。`./.bin/install.sh --with-herdr-core` を実行すると、`hc` が PATH 上に
+なければ公式インストーラ（`https://releases.herdr.dev/core/install.sh`）で
+`~/.local/bin/herdr-core` と `hc` を入れます。GitHub Releases がないため mise では版を
+固定できません。導入後の更新は herdr-app と `hc update` に任せ、版は固定しません。
+`--skip-tools` と同時に指定した場合は導入しません。herdr-app を Windows（WSL モード）や
+macOS に入れると、core も app のセットアップで入ります。
+
+設定は次の2つを symlink します。オプションを付けなくてもリンクだけは作ります。
+
+- `~/.config/herdr-core/config.toml`: `restore_screen` などの設定
+- `~/.config/herdr-core/templates/`: `hc run <名前> "<タスク>"` で起動するエージェントの役割。
+  `reviewer`（Codex、読み取り専用のレビュー）と `implementer`（Claude Code、実装）を置いています
+
+Codex を hc から起動するときは `codex --no-daemon` にします。付けないと、Codex の実行する
+コマンドが hc の端末の外で動きます。Claude Code は初めて開くフォルダで信頼の確認を求めるので、
+起動直後は `blocked` になります。
+
 ### worktreeでの作業
 
-Herdrでworktreeを作る前に、親workspaceで意図したベースブランチ（通常は`main`）へ
-移動し、最新化して作業ツリーをcleanにします。Herdrは既定で作成元のworkspaceの
+herdr-appでworktreeを作る前に、親のspaceで意図したベースブランチ（通常は`main`）へ
+移動し、最新化して作業ツリーをcleanにします。既定では作成元のspaceの
 `HEAD`から新しいブランチを切ります。別の基準が必要ならworktree作成時にbaseを指定します。
-つまり、どのブランチをベースにするかは親workspaceの状態または明示したbaseで決まり、
+つまり、どのブランチをベースにするかは親spaceの状態または明示したbaseで決まり、
 常に自動で`main`になるわけではありません。
 
 各worktreeは独立した作業ディレクトリとindexを持つため、そこで通常のCLIやGitコマンドを
@@ -293,9 +291,25 @@ worktreeで同時にcheckoutすることはできず、branch/refを書き換え
 
 #### herdr-wt
 
-`herdr-wt`はworktreeの作成・削除と、Herdrアプリのspaceの作成・選択・終了をまとめて行います。
+`herdr-wt`はworktreeの作成・削除と、herdr-appのspaceの作成・選択・終了をまとめて行います。
 `--agent`を付けると、作成したworktreeでエージェントも起動します。アプリを起動していないときも
 使えます。使い方は[docs/herdr-wt.md](docs/herdr-wt.md)を参照してください。
+
+### Herdr TUI
+
+> [!NOTE]
+> 通常は GUI の herdr-app を使います（[herdr-app](#herdr-app)）。このセクションの TUI は
+> 普段は使わない補助手段です。扱いの方針は [AGENTS.md](AGENTS.md#herdr-の使い方) を参照してください。
+
+Herdr TUI（`herdr` コマンド）は Nix プロファイルから起動します。Herdr TUIの設定ファイルだけを
+`~/.config/herdr/config.toml`へsymlinkし、ログやセッション状態はHOME側に残します。
+Codex integrationは`~/.codex/hooks.json`と`config.toml`を更新します。公式Herdr skill（TUIを操作するスキル）は
+`agent-skills.json`からグローバルに導入します。
+
+WezTermは端末エミュレーターとして引き続き使います。workspace、tab、pane、copy modeの
+操作はHerdr TUIが担当します。prefixは`Ctrl+G`で、pane分割は`d`（左右）/`r`（上下）、
+移動は`h/j/k/l`、zoomは`z`、resize modeは`s`です。tab切替は`Tab`/`Shift+Tab`、
+pane巡回は`Ctrl+Tab`/`Ctrl+Shift+Tab`、tab並べ替えは`Shift+[`/`Shift+]`です。
 
 ### Claude Code・Codex CLIの設定
 
