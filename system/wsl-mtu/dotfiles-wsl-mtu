@@ -15,7 +15,10 @@ raise_mtu() {
         mtu=$(ip -o link show dev "$device" |
             awk '{ for (i = 1; i < NF; i++) if ($i == "mtu") print $(i + 1) }')
         [ -n "$mtu" ] && [ "$mtu" -lt "$MIN_MTU" ] || continue
-        ip link set dev "$device" mtu "$MIN_MTU"
+        if ! ip link set dev "$device" mtu "$MIN_MTU"; then
+            printf 'could not raise the MTU of %s from %s\n' "$device" "$mtu" >&2
+            return 1
+        fi
         printf 'raised the MTU of %s from %s to %s\n' "$device" "$mtu" "$MIN_MTU"
     done
 }

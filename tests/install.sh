@@ -1119,7 +1119,7 @@ test_wsl_mtu_script() {
 case "$*" in
     '-4 route show default') echo 'default via 172.18.0.1 dev eth0 proto kernel' ;;
     '-o link show dev eth0') echo "2: eth0: <UP> mtu $FAKE_MTU qdisc mq state UP" ;;
-    *) printf '%s\n' "$*" >> "$HOME/ip.log" ;;
+    *) printf '%s\n' "$*" >> "$HOME/ip.log"; [ -z "${FAKE_IP_FAIL:-}" ] ;;
 esac
 EOF
     chmod +x "$MOCK_BIN/ip"
@@ -1131,6 +1131,10 @@ EOF
         HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" FAKE_MTU=$mtu sh "$script" --once > "$OUTPUT" 2>&1
     done
     [ ! -e "$HOME_DIR/ip.log" ] || fail "a sufficient MTU was changed"
+    if HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" FAKE_MTU=1280 FAKE_IP_FAIL=1 sh "$script" --once > "$OUTPUT" 2>&1; then
+        fail "a failed MTU change was reported as success"
+    fi
+    assert_contains "$OUTPUT" "could not raise the MTU of eth0 from 1280"
     printf 'ok - the WSL MTU script only raises a too small MTU\n'
 }
 
