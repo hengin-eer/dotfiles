@@ -54,6 +54,11 @@ laptop                                   desktop
    curl -fsSL https://tailscale.com/install.sh | sh
    sudo tailscale up
    ```
+   続けて、MTU を引き上げるサービスを入れます（`sudo` のパスワードを聞かれます）。
+   理由は [SSH が途中で止まるとき](#ssh-が途中で止まるとき) を参照してください。
+   ```sh
+   ./.bin/install.sh --with-wsl-mtu
+   ```
 3. **laptop の WSL で**、desktop 接続専用の SSH 鍵を作って desktop に登録します。
    パスワードを聞かれるのはこの 1 回だけです。
    ```sh
@@ -79,6 +84,38 @@ laptop                                   desktop
 これで laptop の app に desktop の space が出ます。desktop に新しい space を作るときは、
 app の新規 space で machine に `desktop` を選ぶか、`herdr-app do space.new --machine desktop
 --folder <desktop 上のパス> --name <名前>` を使います。
+
+## SSH が途中で止まるとき
+
+`ping` は通り、ポート 22 にもつながるのに、`ssh` が鍵交換（`expecting SSH2_MSG_KEX_ECDH_REPLY`）で
+タイムアウトし、`hc machine ls` の `desktop` が `unreachable` になる場合は、MTU を確認します。
+
+```sh
+ip -o link show eth0         # mtu を見る
+ip -o link show tailscale0
+```
+
+WSL の `eth0` は MTU が 1280 になることがあり、`tailscale0`（1280）と同じ値です。Tailscale
+（WireGuard）は外側に最大 80 バイトのヘッダーを足すため、大きいパケットが `eth0` から出られず、
+失われます。`--with-wsl-mtu` で入る `dotfiles-wsl-mtu.service` は WSL の起動時に動き、既定経路の
+インターフェースの MTU が 1360 より小さければ 1360 に引き上げます。起動中に値が戻る場合に備え、
+10 秒ごとに確認します。1360 以上の値は変えません。
+
+```sh
+systemctl status dotfiles-wsl-mtu   # 状態
+journalctl -u dotfiles-wsl-mtu      # 引き上げた記録
+hc machine login desktop            # すぐにつなぎ直す
+```
+
+リポジトリの `system/wsl-mtu/` を変えたときは、`--with-wsl-mtu` を付けてインストーラを
+実行し直します（root 所有のコピーを置いているため、symlink のようには反映されません）。
+やめるときは次を実行します。
+
+```sh
+sudo systemctl disable --now dotfiles-wsl-mtu
+sudo rm /etc/systemd/system/dotfiles-wsl-mtu.service /usr/local/sbin/dotfiles-wsl-mtu
+sudo systemctl daemon-reload
+```
 
 ## 鍵にする理由
 
