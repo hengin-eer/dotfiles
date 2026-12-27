@@ -59,6 +59,14 @@
 !/.github/workflows/
 !/.github/workflows/install.yml
 
+# Root-owned system files copied by .bin/install.sh
+!/system/
+/system/*
+!/system/wsl-mtu/
+/system/wsl-mtu/*
+!/system/wsl-mtu/dotfiles-wsl-mtu
+!/system/wsl-mtu/dotfiles-wsl-mtu.service
+
 # XDG application settings
 !/.config/
 /.config/*

@@ -71,6 +71,7 @@ setup_case() {
     cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/flake.nix" "$DOTDIR/flake.lock" "$REPO/"
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
+    cp -R "$DOTDIR/system" "$REPO/system"
     mkdir -p "$CASE_ROOT/tmp"
     mkdir -p "$REPO/.config/shell" "$REPO/.config/nvim" "$REPO/.config/wezterm" \
         "$REPO/.config/herdr" "$REPO/.config/herdr-core/templates" \
@@ -1077,6 +1078,62 @@ EOF
     printf 'ok - herdr-app skips Intel Macs and still installs under Rosetta\n'
 }
 
+test_wsl_mtu_install() {
+    local wsl=5.15.0-microsoft-standard-WSL2
+    setup_case
+    cat > "$MOCK_BIN/sudo" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$HOME/sudo.log"
+EOF
+    chmod +x "$MOCK_BIN/sudo"
+    mkdir -p "$DOTFILES_SYSTEMD_RUNTIME_DIR"
+
+    TEST_KERNEL=$wsl run_installer --skip-tools
+    [ ! -e "$HOME_DIR/sudo.log" ] || fail "the MTU service was installed without --with-wsl-mtu"
+    run_installer --skip-tools --with-wsl-mtu
+    assert_contains "$OUTPUT" "Skip the WSL MTU service: not running on WSL"
+    TEST_KERNEL=$wsl run_installer --dry-run --skip-tools --with-wsl-mtu
+    assert_contains "$OUTPUT" "+ sudo systemctl enable dotfiles-wsl-mtu.service"
+    [ ! -e "$HOME_DIR/sudo.log" ] || fail "sudo ran outside a real WSL installation"
+    printf 'ok - the WSL MTU service is opt-in, WSL-only and skipped by dry-run\n'
+
+    TEST_KERNEL=$wsl run_installer --skip-tools --with-wsl-mtu
+    assert_contains "$HOME_DIR/sudo.log" "/system/wsl-mtu/dotfiles-wsl-mtu /usr/local/sbin/dotfiles-wsl-mtu"
+    assert_contains "$HOME_DIR/sudo.log" "/etc/systemd/system/dotfiles-wsl-mtu.service"
+    assert_contains "$HOME_DIR/sudo.log" "systemctl enable dotfiles-wsl-mtu.service"
+    assert_contains "$HOME_DIR/sudo.log" "systemctl restart dotfiles-wsl-mtu.service"
+    printf 'ok - --with-wsl-mtu installs root-owned copies and starts the service\n'
+
+    rm -rf "$DOTFILES_SYSTEMD_RUNTIME_DIR"
+    TEST_KERNEL=$wsl expect_failure --skip-tools --with-wsl-mtu
+    assert_contains "$OUTPUT" "--with-wsl-mtu requires systemd"
+    printf 'ok - --with-wsl-mtu explains how to enable systemd\n'
+}
+
+test_wsl_mtu_script() {
+    local script mtu
+    setup_case
+    script="$REPO/system/wsl-mtu/dotfiles-wsl-mtu"
+    cat > "$MOCK_BIN/ip" <<'EOF'
+#!/bin/sh
+case "$*" in
+    '-4 route show default') echo 'default via 172.18.0.1 dev eth0 proto kernel' ;;
+    '-o link show dev eth0') echo "2: eth0: <UP> mtu $FAKE_MTU qdisc mq state UP" ;;
+    *) printf '%s\n' "$*" >> "$HOME/ip.log" ;;
+esac
+EOF
+    chmod +x "$MOCK_BIN/ip"
+
+    HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" FAKE_MTU=1280 sh "$script" --once > "$OUTPUT" 2>&1
+    [ "$(cat "$HOME_DIR/ip.log")" = 'link set dev eth0 mtu 1360' ] || fail "a small MTU was not raised"
+    rm "$HOME_DIR/ip.log"
+    for mtu in 1360 1500; do
+        HOME="$HOME_DIR" PATH="$MOCK_BIN:$SYSTEM_BIN" FAKE_MTU=$mtu sh "$script" --once > "$OUTPUT" 2>&1
+    done
+    [ ! -e "$HOME_DIR/ip.log" ] || fail "a sufficient MTU was changed"
+    printf 'ok - the WSL MTU script only raises a too small MTU\n'
+}
+
 test_wezterm_install_hint() {
     setup_case
     run_installer --dry-run --skip-tools
@@ -1346,6 +1403,8 @@ test_tool_interrupt_cleans_up build
 test_agent_skills
 test_herdr_app_wsl
 test_herdr_app_unix
+test_wsl_mtu_install
+test_wsl_mtu_script
 test_wezterm_install_hint
 test_herdr_wt
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
