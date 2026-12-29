@@ -388,6 +388,15 @@ test_diff_highlight() {
     # Unavailable: the pager input passes through.
     printf 'in\n' | DIFF_HIGHLIGHT_DIRS="$CASE_ROOT/missing" "$wrapper" >"$OUTPUT"
     [ "$(cat "$OUTPUT")" = in ] || fail "diff-highlight fallback changed the input"
+    # Default search: the running Git's own prefix, as with Homebrew or Xcode.
+    local prefix="$CASE_ROOT/git-prefix"
+    mkdir -p "$prefix/share/git-core/contrib/diff-highlight"
+    printf 'print "prefix: ", scalar <STDIN>;\n' \
+        >"$prefix/share/git-core/contrib/diff-highlight/diff-highlight"
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$prefix/libexec/git-core" >"$MOCK_BIN/git"
+    chmod +x "$MOCK_BIN/git"
+    printf 'in\n' | env -u DIFF_HIGHLIGHT_DIRS PATH="$MOCK_BIN:$PATH" "$wrapper" >"$OUTPUT"
+    assert_contains "$OUTPUT" "prefix: in"
     printf 'ok - diff-highlight wrapper\n'
 }
 
