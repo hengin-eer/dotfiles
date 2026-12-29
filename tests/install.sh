@@ -67,6 +67,7 @@ setup_case() {
     mkdir -p "$REPO/.bin" "$REPO/.config" "$REPO/.codex/rules" \
         "$REPO/.vim" "$REPO/fonts" "$HOME_DIR/.vim/autoload" "$MOCK_BIN"
     cp "$DOTDIR/.bin/install.sh" "$REPO/.bin/install.sh"
+    cp "$DOTDIR/.bin/diff-highlight" "$REPO/.bin/diff-highlight"
     cp "$DOTDIR/.bin/herdr-wt" "$REPO/.bin/herdr-wt"
     cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/flake.nix" "$DOTDIR/flake.lock" "$REPO/"
@@ -362,6 +363,34 @@ run_installer() {
         "$REPO/.bin/install.sh" "$@" > "$OUTPUT" 2>&1
 }
 expect_failure() { if run_installer "$@"; then fail "expected installer failure: $*"; fi; }
+test_diff_highlight() {
+    setup_case
+    local wrapper="$REPO/.bin/diff-highlight"
+    local contrib="$CASE_ROOT/contrib"
+
+    run_installer --skip-tools
+    [ -x "$HOME_DIR/.bin/diff-highlight" ] || fail "diff-highlight was not installed"
+
+    # Debian and Ubuntu: a script without the executable bit.
+    mkdir -p "$contrib"
+    printf 'print "script: ", scalar <STDIN>;\n' >"$contrib/diff-highlight"
+    printf 'in\n' | DIFF_HIGHLIGHT_DIRS="$contrib" "$wrapper" >"$OUTPUT"
+    assert_contains "$OUTPUT" "script: in"
+
+    # Not built with make: only the module and the entry script.
+    rm "$contrib/diff-highlight"
+    printf 'package DiffHighlight;\nsub highlight_stdin { print "module: ", scalar <STDIN> }\n1;\n' \
+        >"$contrib/DiffHighlight.pm"
+    printf 'package main;\nDiffHighlight::highlight_stdin();\n' >"$contrib/diff-highlight.perl"
+    printf 'in\n' | DIFF_HIGHLIGHT_DIRS="$contrib" "$wrapper" >"$OUTPUT"
+    assert_contains "$OUTPUT" "module: in"
+
+    # Unavailable: the pager input passes through.
+    printf 'in\n' | DIFF_HIGHLIGHT_DIRS="$CASE_ROOT/missing" "$wrapper" >"$OUTPUT"
+    [ "$(cat "$OUTPUT")" = in ] || fail "diff-highlight fallback changed the input"
+    printf 'ok - diff-highlight wrapper\n'
+}
+
 test_path_sh() {
     local root="$TEST_ROOT/path-sh"
     local home="$root/home"
@@ -1348,6 +1377,7 @@ test_herdr_app_wsl
 test_herdr_app_unix
 test_wezterm_install_hint
 test_herdr_wt
+test_diff_highlight
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync

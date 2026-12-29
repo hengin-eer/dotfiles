@@ -436,6 +436,10 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `~/.gitconfig_shared`から読み込みます。GitHub CLIの認証情報を含む
 `~/.config/gh/hosts.yml`もローカルに残ります。
 
+`.gitconfig_shared`のpagerが使う`diff-highlight`は、`~/.bin/diff-highlight`の
+ラッパーがGit同梱の本体を探して`perl`で実行します。`sudo`や`chmod`は不要です。
+本体が見つからない場合は、強調表示なしで差分をそのまま表示します。
+
 ## 管理対象の追加
 
 新しい設定を追加するときは、次の両方へパスを明示します。

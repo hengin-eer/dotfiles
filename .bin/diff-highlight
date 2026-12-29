@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Run Git's contrib diff-highlight wherever this Git installed it. Debian and
+# Ubuntu ship it without the executable bit, so it is always run through perl.
+# Pass the input through unchanged when it is unavailable, so that the pagers in
+# .gitconfig_shared never break git diff, log or show.
+set -euo pipefail
+
+# Colon-separated directories to search. Only fixed locations are listed, never
+# PATH, so that this wrapper cannot find itself.
+search_dirs() {
+    local prefix
+
+    if [ -n "${DIFF_HIGHLIGHT_DIRS:-}" ]; then
+        printf '%s\n' "$DIFF_HIGHLIGHT_DIRS" | tr ':' '\n'
+        return 0
+    fi
+    # The running Git's own prefix: Homebrew, Xcode tools, Nix, source builds.
+    if prefix=$(git --exec-path 2>/dev/null); then
+        prefix=${prefix%/*/git-core}
+        printf '%s\n' \
+            "$prefix/share/git-core/contrib/diff-highlight" \
+            "$prefix/share/git/contrib/diff-highlight"
+    fi
+    printf '%s\n' \
+        /usr/share/doc/git/contrib/diff-highlight \
+        /usr/share/git-core/contrib/diff-highlight \
+        /usr/share/git/diff-highlight
+}
+
+if command -v perl >/dev/null 2>&1; then
+    while IFS= read -r dir <&3; do
+        if [ -f "$dir/diff-highlight" ]; then
+            exec perl "$dir/diff-highlight" "$@"
+        fi
+        # Not built with make: load the module next to the entry script.
+        if [ -f "$dir/diff-highlight.perl" ] && [ -f "$dir/DiffHighlight.pm" ]; then
+            exec perl -I "$dir" -MDiffHighlight "$dir/diff-highlight.perl" "$@"
+        fi
+    done 3< <(search_dirs)
+fi
+
+exec cat

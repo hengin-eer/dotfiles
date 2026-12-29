@@ -42,6 +42,7 @@
 # Managed commands
 !/.bin/
 /.bin/*
+!/.bin/diff-highlight
 !/.bin/git-nlog
 !/.bin/git-ndiff
 !/.bin/herdr-wt
