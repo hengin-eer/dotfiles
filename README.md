@@ -50,6 +50,7 @@ herdr integration install codex   # Codexの連携設定（Herdr TUIと同じ`he
 - `agent-skills.json` のエージェントスキルをユーザースコープへ導入（[エージェントスキル](#エージェントスキル)）
 - `--with-herdr-core` を付けたときだけ、herdr-core（`hc`）を公式インストーラで導入（[herdr-core](#herdr-core)）
 - `--with-herdr-app` を付けたときだけ、GUI の herdr-app を導入して `settings.json` をマージ（[herdr-app](#herdr-app)）
+- `--with-wsl-mtu` を付けたときだけ、WSL の MTU を Tailscale 向けに引き上げる systemd サービスを導入（`sudo` が必要。[詳細](docs/herdr-remote.md#ssh-が途中で止まるとき)）
 
 ### Nix と mise
 

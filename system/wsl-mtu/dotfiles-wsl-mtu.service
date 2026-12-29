@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the WSL MTU large enough for Tailscale (dotfiles)
+
+[Service]
+ExecStart=/usr/local/sbin/dotfiles-wsl-mtu
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

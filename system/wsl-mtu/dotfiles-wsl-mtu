@@ -1,0 +1,36 @@
+#!/bin/sh
+# Keep the MTU of the WSL default-route interface large enough for Tailscale.
+# WSL can start eth0 with an MTU of 1280, the same as tailscale0. WireGuard adds
+# up to 80 bytes, so large packets such as the SSH key exchange are lost.
+# Installed as root by .bin/install.sh --with-wsl-mtu.
+set -eu
+
+# tailscale0 (1280) plus the WireGuard overhead over IPv6 (80).
+MIN_MTU=1360
+
+# Only raise the value: a larger MTU set by WSL or by hand is kept.
+raise_mtu() {
+    for device in $(ip -4 route show default |
+        awk '{ for (i = 1; i < NF; i++) if ($i == "dev") print $(i + 1) }'); do
+        mtu=$(ip -o link show dev "$device" |
+            awk '{ for (i = 1; i < NF; i++) if ($i == "mtu") print $(i + 1) }')
+        [ -n "$mtu" ] && [ "$mtu" -lt "$MIN_MTU" ] || continue
+        if ! ip link set dev "$device" mtu "$MIN_MTU"; then
+            printf 'could not raise the MTU of %s from %s\n' "$device" "$mtu" >&2
+            return 1
+        fi
+        printf 'raised the MTU of %s from %s to %s\n' "$device" "$mtu" "$MIN_MTU"
+    done
+}
+
+if [ "${1:-}" = --once ]; then
+    raise_mtu
+    exit 0
+fi
+
+# The default route may not exist yet at boot, and the value may be reset while
+# WSL is running, so keep checking.
+while :; do
+    raise_mtu || :
+    sleep 10
+done
