@@ -149,6 +149,14 @@ create_conflict() {
     git init -q "$LAB/conflict"
     cd "$LAB/conflict"
     git symbolic-ref HEAD refs/heads/main
+    # Keep the common ancestor in the markers, which delta compares against
+    # both sides. zdiff3 needs Git 2.35.
+    local help
+    help=$(git merge-file -h 2>&1 || true)
+    case "$help" in
+    *zdiff3*) git config merge.conflictStyle zdiff3 ;;
+    *) git config merge.conflictStyle diff3 ;;
+    esac
 
     write_app 0.08 'こんにちは、{name}さん。' '", ".join(item.name for item in items)'
     commit 'feat: add the order summary'

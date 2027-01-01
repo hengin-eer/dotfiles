@@ -402,6 +402,7 @@ test_delta_lab() {
     git -C "$lab/sample" diff --quiet && fail 'the sample has no unstaged change'
     [ "$(git -C "$lab/conflict" diff --name-only --diff-filter=U)" = app.py ] ||
         fail 'the conflict sample has no conflict'
+    grep -q '^|||||||' "$lab/conflict/app.py" || fail 'the conflict has no common ancestor'
     local show_features='alias.features=!echo "features=${DELTA_FEATURES-unset}"'
     run_lab run default -c "$show_features" features >"$root/out"
     assert_contains "$root/out" 'features=unset'
