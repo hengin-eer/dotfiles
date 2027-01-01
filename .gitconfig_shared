@@ -4,6 +4,10 @@
 	log = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
 	show = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
 	diff = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	grep = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+[interactive]
+	# git add -p, which needs the lines to stay as they are.
+	diffFilter = "if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi"
 [delta]
 	# The default look. It is a feature rather than a command-line flag so that
 	# DELTA_FEATURES can replace it (DELTA_FEATURES=name) or extend it (+name).

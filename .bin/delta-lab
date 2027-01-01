@@ -179,9 +179,6 @@ write_lab_home() {
     {
         printf '[user]\n\tname = delta-lab\n\temail = delta-lab@example.invalid\n'
         printf '[commit]\n\tgpgsign = false\n'
-        # Tried only in the lab; not part of the shared configuration yet.
-        printf '[pager]\n\tgrep = delta\n'
-        printf '[interactive]\n\tdiffFilter = delta --color-only\n'
         printf '[include]\n\tpath = "%s"\n' "$ROOT/.gitconfig_shared"
     } >"$LAB/home/.gitconfig"
     cat >"$LAB/home/.bashrc" <<'RC'

@@ -370,7 +370,7 @@ test_git_pager() {
     printf '#!/bin/sh\necho "delta $*"\n' >"$root/bin/delta"
     printf '#!/bin/sh\necho less\n' >"$root/bin/less"
     chmod +x "$root/bin/delta" "$root/bin/less"
-    for key in log show diff; do
+    for key in log show diff grep; do
         pager=$(git config --file "$DOTDIR/.gitconfig_shared" "pager.$key")
         [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta ' ] ||
             fail "pager.$key does not use delta"
@@ -381,6 +381,13 @@ test_git_pager() {
     done
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.features)" = diff-highlight ] ||
         fail 'delta does not default to the diff-highlight look'
+    pager=$(git config --file "$DOTDIR/.gitconfig_shared" interactive.diffFilter)
+    [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --color-only' ] ||
+        fail 'interactive.diffFilter does not use delta'
+    rm "$root/bin/delta"
+    ln -s "$(command -v cat)" "$root/bin/cat"
+    [ "$(echo unchanged | PATH="$root/bin" /bin/sh -c "$pager")" = unchanged ] ||
+        fail 'interactive.diffFilter has no fallback without delta'
     printf 'ok - Git pager uses delta and falls back to less\n'
 }
 
@@ -399,7 +406,6 @@ test_delta_lab() {
 
     run_lab setup >"$root/out"
     assert_contains "$lab/home/.gitconfig" "$DOTDIR/.gitconfig_shared"
-    assert_contains "$lab/home/.gitconfig" 'diffFilter = delta --color-only'
     git -C "$lab/sample" diff --quiet && fail 'the sample has no unstaged change'
     [ "$(git -C "$lab/conflict" diff --name-only --diff-filter=U)" = app.py ] ||
         fail 'the conflict sample has no conflict'
