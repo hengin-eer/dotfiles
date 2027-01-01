@@ -8,3 +8,8 @@
 	# The default look. It is a feature rather than a command-line flag so that
 	# DELTA_FEATURES can replace it (DELTA_FEATURES=name) or extend it (+name).
 	features = diff-highlight
+
+# Presets to try with delta-lab (use <name>), or outside it with
+# DELTA_FEATURES=<name> git show. Nothing below is enabled by default.
+[delta "lab-lines"]
+	line-numbers = true

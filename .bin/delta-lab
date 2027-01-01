@@ -183,6 +183,9 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   サンプル           git log -p / git show HEAD~2 / git diff / git add -p
   コンフリクト       cd ../conflict && git diff
   標準の Git と比較  git -c pager.diff=less diff / git diff --color-words
+プリセット:
+  lab-lines     行番号 + 構文ハイライト (delta 本来の配色)
+  +lab-lines    先頭に + を付けると、既定の配色のまま追加
 
 INTRO
 RC

@@ -413,6 +413,8 @@ test_delta_lab() {
     rm "$lab/.delta-lab"
     if run_lab setup >"$root/out" 2>&1; then fail 'delta-lab replaced a foreign directory'; fi
     [ -d "$lab/sample" ] || fail 'delta-lab deleted a foreign directory'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-lines.line-numbers)" = 'true' ] ||
+        fail 'unexpected delta.lab-lines.line-numbers'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 
