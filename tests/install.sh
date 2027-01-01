@@ -371,13 +371,15 @@ test_git_pager() {
     chmod +x "$root/bin/delta" "$root/bin/less"
     for key in log show diff; do
         pager=$(git config --file "$DOTDIR/.gitconfig_shared" "pager.$key")
-        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --diff-highlight' ] ||
+        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta ' ] ||
             fail "pager.$key does not use delta"
         mv "$root/bin/delta" "$root/delta"
         [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = less ] ||
             fail "pager.$key has no fallback without delta"
         mv "$root/delta" "$root/bin/delta"
     done
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.features)" = diff-highlight ] ||
+        fail 'delta does not default to the diff-highlight look'
     printf 'ok - Git pager uses delta and falls back to less\n'
 }
 

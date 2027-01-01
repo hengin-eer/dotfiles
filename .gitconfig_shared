@@ -1,6 +1,10 @@
 [init]
 	defaultBranch = main
 [pager]
-	log = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
-	show = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
-	diff = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
+	log = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	show = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	diff = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+[delta]
+	# The default look. It is a feature rather than a command-line flag so that
+	# DELTA_FEATURES can replace it (DELTA_FEATURES=name) or extend it (+name).
+	features = diff-highlight
