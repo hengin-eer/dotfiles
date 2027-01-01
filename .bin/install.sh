@@ -207,6 +207,7 @@ managed_paths() {
 .claude/statusline.sh|.claude/statusline.sh
 .codex/AGENTS.md|.codex/AGENTS.md
 .codex/rules/herdr-git.rules|.codex/rules/herdr-git.rules
+.bin/delta-lab|.bin/delta-lab
 .bin/git-nlog|.bin/git-nlog
 .bin/git-ndiff|.bin/git-ndiff
 .bin/herdr-wt|.bin/herdr-wt
@@ -378,6 +379,24 @@ ensure_git_include() {
     fi
 }
 
+# zdiff3 keeps the common ancestor in conflict markers, which delta compares
+# against both sides. Older Git rejects the value, so it cannot go into
+# .gitconfig_shared. A style the user already chose is kept.
+configure_git_conflict_style() {
+    local help
+
+    help=$(git merge-file -h 2>&1 || true)
+    case "$help" in
+    *zdiff3*) ;;
+    *) return 0 ;;
+    esac
+    git config --file "$HOME/.gitconfig" --get merge.conflictStyle \
+        >/dev/null 2>&1 && return 0
+
+    log "Set the Git conflict style to zdiff3"
+    run git config --file "$HOME/.gitconfig" merge.conflictStyle zdiff3
+}
+
 install_managed_paths() {
     local source
     local destination
@@ -484,6 +503,7 @@ remove_legacy_link "$HOME/.gitignore" "$DOTDIR/.gitignore"
 remove_legacy_link "$HOME/.tmux.conf" "$DOTDIR/.tmux.conf"
 remove_legacy_link "$HOME/.bin/nvim-versions.tsv" "$DOTDIR/.bin/nvim-versions.tsv"
 ensure_git_include
+configure_git_conflict_style
 warn_mise_gh_helper
 check_claude_config_dir
 install_managed_paths

@@ -68,6 +68,7 @@ setup_case() {
         "$REPO/.vim" "$REPO/fonts" "$HOME_DIR/.vim/autoload" "$MOCK_BIN"
     cp "$DOTDIR/.bin/install.sh" "$REPO/.bin/install.sh"
     cp "$DOTDIR/.bin/herdr-wt" "$REPO/.bin/herdr-wt"
+    cp "$DOTDIR/.bin/delta-lab" "$REPO/.bin/delta-lab"
     cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/flake.nix" "$DOTDIR/flake.lock" "$REPO/"
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
@@ -369,16 +370,105 @@ test_git_pager() {
     printf '#!/bin/sh\necho "delta $*"\n' >"$root/bin/delta"
     printf '#!/bin/sh\necho less\n' >"$root/bin/less"
     chmod +x "$root/bin/delta" "$root/bin/less"
-    for key in log show diff; do
+    for key in log show diff grep; do
         pager=$(git config --file "$DOTDIR/.gitconfig_shared" "pager.$key")
-        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --diff-highlight' ] ||
+        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta ' ] ||
             fail "pager.$key does not use delta"
         mv "$root/bin/delta" "$root/delta"
         [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = less ] ||
             fail "pager.$key has no fallback without delta"
         mv "$root/delta" "$root/bin/delta"
     done
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.features)" = diff-highlight ] ||
+        fail 'delta does not default to the diff-highlight look'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.keep-plus-minus-markers)" = true ] ||
+        fail 'delta does not keep the diff markers'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.word-diff-regex)" = '[a-zA-Z0-9_]+|\S' ] ||
+        fail 'delta does not compare Japanese text by character'
+    pager=$(git config --file "$DOTDIR/.gitconfig_shared" interactive.diffFilter)
+    [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --color-only' ] ||
+        fail 'interactive.diffFilter does not use delta'
+    rm "$root/bin/delta"
+    ln -s "$(command -v cat)" "$root/bin/cat"
+    [ "$(echo unchanged | PATH="$root/bin" /bin/sh -c "$pager")" = unchanged ] ||
+        fail 'interactive.diffFilter has no fallback without delta'
     printf 'ok - Git pager uses delta and falls back to less\n'
+}
+
+test_delta_lab() {
+    local root="$TEST_ROOT/delta-lab" lab
+    mkdir -p "$root/bin" "$root/home/.bin"
+    lab="$root/lab dir"
+    printf '#!/bin/sh\ncat\n' >"$root/bin/delta"
+    chmod +x "$root/bin/delta"
+    ln -s "$DOTDIR/.bin/delta-lab" "$root/home/.bin/delta-lab"
+    printf '[user]\n\tname = real\n' >"$root/home/.gitconfig"
+    run_lab() {
+        HOME="$root/home" PATH="$root/bin:$SYSTEM_BIN" DELTA_LAB_DIR="$lab" \
+            DELTA_FEATURES=from-caller "$root/home/.bin/delta-lab" "$@"
+    }
+
+    run_lab setup >"$root/out"
+    assert_contains "$lab/home/.gitconfig" "$DOTDIR/.gitconfig_shared"
+    git -C "$lab/sample" diff --quiet && fail 'the sample has no unstaged change'
+    [ "$(git -C "$lab/conflict" diff --name-only --diff-filter=U)" = app.py ] ||
+        fail 'the conflict sample has no conflict'
+    grep -q '^|||||||' "$lab/conflict/app.py" || fail 'the conflict has no common ancestor'
+    local show_features='alias.features=!echo "features=${DELTA_FEATURES-unset}"'
+    run_lab run default -c "$show_features" features >"$root/out"
+    assert_contains "$root/out" 'features=unset'
+    run_lab run some-preset -c "$show_features" features >"$root/out"
+    assert_contains "$root/out" 'features=some-preset'
+    [ "$(cat "$root/home/.gitconfig")" = "$(printf '[user]\n\tname = real')" ] ||
+        fail 'delta-lab changed the real Git config'
+
+    GIT_INDEX_FILE="$root/caller-index" run_lab setup >"$root/out"
+    [ ! -e "$root/caller-index" ] || fail 'delta-lab wrote to the caller index'
+
+    rm "$lab/.delta-lab"
+    if run_lab setup >"$root/out" 2>&1; then fail 'delta-lab replaced a foreign directory'; fi
+    [ -d "$lab/sample" ] || fail 'delta-lab deleted a foreign directory'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-lines.line-numbers)" = 'true' ] ||
+        fail 'unexpected delta.lab-lines.line-numbers'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-split.side-by-side)" = 'true' ] ||
+        fail 'unexpected delta.lab-split.side-by-side'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-grep.grep-output-type)" = 'ripgrep' ] ||
+        fail 'unexpected delta.lab-grep.grep-output-type'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-nav.navigate)" = 'true' ] ||
+        fail 'unexpected delta.lab-nav.navigate'
+    printf 'ok - delta-lab builds isolated samples\n'
+}
+
+test_git_conflict_style() {
+    local real_git
+    real_git=$(command -v git)
+
+    setup_case
+    # Stand in for a Git that supports zdiff3, and then for one that does not.
+    cat > "$MOCK_BIN/git" <<EOF
+#!/bin/sh
+if [ "\$1 \${2:-}" = 'merge-file -h' ]; then
+    echo "\${FAKE_MERGE_FILE_HELP---zdiff3}"
+    exit 129
+fi
+exec "$real_git" "\$@"
+EOF
+    chmod +x "$MOCK_BIN/git"
+    run_installer --skip-tools
+    [ "$("$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle)" = zdiff3 ] ||
+        fail 'zdiff3 was not set'
+
+    "$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle merge
+    run_installer --skip-tools
+    [ "$("$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle)" = merge ] ||
+        fail 'the chosen conflict style was replaced'
+
+    "$real_git" config --file "$HOME_DIR/.gitconfig" --unset merge.conflictStyle
+    FAKE_MERGE_FILE_HELP=--diff3 run_installer --skip-tools
+    if "$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle >/dev/null; then
+        fail 'zdiff3 was set for a Git without it'
+    fi
+    printf 'ok - zdiff3 is set only where Git supports it\n'
 }
 
 test_path_sh() {
@@ -1430,6 +1520,8 @@ test_wsl_mtu_script
 test_wezterm_install_hint
 test_herdr_wt
 test_git_pager
+test_delta_lab
+test_git_conflict_style
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync

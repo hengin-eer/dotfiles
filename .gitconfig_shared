@@ -1,6 +1,37 @@
 [init]
 	defaultBranch = main
 [pager]
-	log = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
-	show = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
-	diff = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
+	log = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	show = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	diff = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+	grep = "if command -v delta >/dev/null 2>&1; then delta; else less; fi"
+[interactive]
+	# git add -p, which needs the lines to stay as they are.
+	diffFilter = "if command -v delta >/dev/null 2>&1; then delta --color-only; else cat; fi"
+[delta]
+	# The default look. It is a feature rather than a command-line flag so that
+	# DELTA_FEATURES can replace it (DELTA_FEATURES=name) or extend it (+name).
+	features = diff-highlight
+	# Keep the leading + and -, so that added and removed lines differ by more
+	# than color. Set here rather than in a feature so that presets keep it.
+	keep-plus-minus-markers = true
+	# Compare ASCII words as words and everything else, such as Japanese text
+	# without spaces, one character at a time.
+	word-diff-regex = "[a-zA-Z0-9_]+|\\S"
+
+# Presets to try with delta-lab (use <name>), or outside it with
+# DELTA_FEATURES=<name> git show. Nothing below is enabled by default.
+[delta "lab-lines"]
+	line-numbers = true
+[delta "lab-split"]
+	side-by-side = true
+	line-numbers = true
+	# The default of 2 cuts off the end of long lines.
+	wrap-max-lines = unlimited
+[delta "lab-grep"]
+	grep-output-type = ripgrep
+[delta "lab-nav"]
+	# n and N jump between files and commits; file names become terminal links.
+	navigate = true
+	hyperlinks = true
+	line-numbers = true

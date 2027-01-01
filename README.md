@@ -437,8 +437,44 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `~/.gitconfig_shared`から読み込みます。GitHub CLIの認証情報を含む
 `~/.config/gh/hosts.yml`もローカルに残ります。
 
-`git diff`・`log`・`show`は[delta](https://github.com/dandavison/delta)で表示し、行内の
-変更箇所を強調します。delta がない環境（`--skip-tools`など）では`less`で表示します。
+`git diff`・`log`・`show`・`grep`と`git add -p`は[delta](https://github.com/dandavison/delta)で表示し、行内の
+変更箇所を強調します。行頭の`+`・`-`は残し、日本語のように空白で区切らない文は1文字単位で比較します。delta がない環境（`--skip-tools`など）では Git 標準に近い表示（ページャーは`less`）になります。
+
+対応する Git（2.35 以上）では、インストーラが`~/.gitconfig`に
+`merge.conflictStyle = zdiff3`を設定し、コンフリクトに共通の祖先を残します。すでに指定がある
+場合は変更しません。
+
+### delta の設定を試す
+
+`delta-lab` は、サンプルのリポジトリを作り、隔離した`HOME`でシェルを開きます。実際の
+`~/.gitconfig`は読み書きしません。設定はスクリプトと同じ場所の`.gitconfig_shared`から読むため、
+マージ前のブランチも worktree で試せます。
+
+```sh
+./.bin/delta-lab                  # 隔離したシェルに入る（exit で終了）
+./.bin/delta-lab run default show # 1回だけ実行する
+```
+
+シェルでは`use <プリセット>`で見た目を切り替え、`use`だけで既定に戻します。
+| プリセット | 内容 |
+| --- | --- |
+| `lab-lines` | 行番号と構文ハイライト |
+| `lab-split` | 左右に並べて表示。幅の広い端末向け |
+| `lab-grep` | `git grep`の結果をファイル名の見出しでまとめる |
+| `lab-nav` | `n`/`N`で移動、ファイル名と行番号をリンク化 |
+
+先頭に`+`を付けると既定の配色に追加し、付けないと置き換えます。シェルの外では
+`DELTA_FEATURES=lab-lines git show`のように指定します（`.gitconfig_shared`の反映後）。
+
+使い続けたい設定は`~/.gitconfig`に書きます。`[delta]`セクションが`include`より前にあると
+共有設定に上書きされるため、`include`より後に置いてください。
+
+```ini
+[delta]
+	features = diff-highlight lab-nav
+```
+
+`delta`が未導入の場合は、Nix で`flake.lock`の版を作業用にビルドします（profile は変更しません）。
 
 ## 管理対象の追加
 
