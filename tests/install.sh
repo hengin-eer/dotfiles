@@ -415,6 +415,8 @@ test_delta_lab() {
     [ -d "$lab/sample" ] || fail 'delta-lab deleted a foreign directory'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-lines.line-numbers)" = 'true' ] ||
         fail 'unexpected delta.lab-lines.line-numbers'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-split.side-by-side)" = 'true' ] ||
+        fail 'unexpected delta.lab-split.side-by-side'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 

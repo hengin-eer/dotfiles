@@ -13,3 +13,8 @@
 # DELTA_FEATURES=<name> git show. Nothing below is enabled by default.
 [delta "lab-lines"]
 	line-numbers = true
+[delta "lab-split"]
+	side-by-side = true
+	line-numbers = true
+	# The default of 2 cuts off the end of long lines.
+	wrap-max-lines = unlimited
