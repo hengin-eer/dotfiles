@@ -178,6 +178,7 @@ write_lab_home() {
         printf '[commit]\n\tgpgsign = false\n'
         # Tried only in the lab; not part of the shared configuration yet.
         printf '[pager]\n\tgrep = delta\n'
+        printf '[interactive]\n\tdiffFilter = delta --color-only\n'
         printf '[include]\n\tpath = "%s"\n' "$ROOT/.gitconfig_shared"
     } >"$LAB/home/.gitconfig"
     cat >"$LAB/home/.bashrc" <<'RC'
@@ -212,6 +213,9 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
 
   grep          git grep -n items  /  見出し形式は use lab-grep
   lab-nav       n / N でファイル間を移動、ファイル名と行番号をリンク化
+
+  部分ステージ  git add -p
+  移動した行    git -c diff.colorMoved=zebra show HEAD~1
 
 INTRO
 RC

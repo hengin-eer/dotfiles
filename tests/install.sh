@@ -399,6 +399,7 @@ test_delta_lab() {
 
     run_lab setup >"$root/out"
     assert_contains "$lab/home/.gitconfig" "$DOTDIR/.gitconfig_shared"
+    assert_contains "$lab/home/.gitconfig" 'diffFilter = delta --color-only'
     git -C "$lab/sample" diff --quiet && fail 'the sample has no unstaged change'
     [ "$(git -C "$lab/conflict" diff --name-only --diff-filter=U)" = app.py ] ||
         fail 'the conflict sample has no conflict'
