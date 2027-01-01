@@ -53,8 +53,11 @@ ensure_delta() {
 lab_env() {
     export HOME="$LAB/home" XDG_CONFIG_HOME="$LAB/home/.config"
     export XDG_CACHE_HOME="$LAB/home/.cache" GIT_CONFIG_NOSYSTEM=1
-    unset GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE GIT_PAGER DELTA_FEATURES \
-        DELTA_PAGER BAT_THEME
+    # Repository variables such as GIT_INDEX_FILE would redirect the sample
+    # commits into the caller's repository.
+    # shellcheck disable=SC2046
+    unset $(git rev-parse --local-env-vars)
+    unset GIT_CONFIG_GLOBAL GIT_PAGER DELTA_FEATURES DELTA_PAGER BAT_THEME
 }
 
 commit() {

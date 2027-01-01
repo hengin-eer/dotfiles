@@ -412,6 +412,9 @@ test_delta_lab() {
     [ "$(cat "$root/home/.gitconfig")" = "$(printf '[user]\n\tname = real')" ] ||
         fail 'delta-lab changed the real Git config'
 
+    GIT_INDEX_FILE="$root/caller-index" run_lab setup >"$root/out"
+    [ ! -e "$root/caller-index" ] || fail 'delta-lab wrote to the caller index'
+
     rm "$lab/.delta-lab"
     if run_lab setup >"$root/out" 2>&1; then fail 'delta-lab replaced a foreign directory'; fi
     [ -d "$lab/sample" ] || fail 'delta-lab deleted a foreign directory'
