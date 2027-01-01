@@ -438,7 +438,7 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `~/.config/gh/hosts.yml`もローカルに残ります。
 
 `git diff`・`log`・`show`・`grep`と`git add -p`は[delta](https://github.com/dandavison/delta)で表示し、行内の
-変更箇所を強調します。delta がない環境（`--skip-tools`など）では Git 標準に近い表示（ページャーは`less`）になります。
+変更箇所を強調します。行頭の`+`・`-`は残し、日本語のように空白で区切らない文は1文字単位で比較します。delta がない環境（`--skip-tools`など）では Git 標準に近い表示（ページャーは`less`）になります。
 
 ### delta の設定を試す
 
@@ -454,10 +454,8 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 シェルでは`use <プリセット>`で見た目を切り替え、`use`だけで既定に戻します。
 | プリセット | 内容 |
 | --- | --- |
-| `+lab-markers` | 行頭の`+`・`-`を残す |
 | `lab-lines` | 行番号と構文ハイライト |
 | `lab-split` | 左右に並べて表示。幅の広い端末向け |
-| `lab-japanese` | 日本語を1文字単位で比較 |
 | `lab-grep` | `git grep`の結果をファイル名の見出しでまとめる |
 | `lab-nav` | `n`/`N`で移動、ファイル名と行番号をリンク化 |
 
@@ -469,7 +467,7 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 
 ```ini
 [delta]
-	features = diff-highlight lab-markers
+	features = diff-highlight lab-nav
 ```
 
 `delta`が未導入の場合は、Nix で`flake.lock`の版を作業用にビルドします（profile は変更しません）。

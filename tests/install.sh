@@ -381,6 +381,10 @@ test_git_pager() {
     done
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.features)" = diff-highlight ] ||
         fail 'delta does not default to the diff-highlight look'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.keep-plus-minus-markers)" = true ] ||
+        fail 'delta does not keep the diff markers'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.word-diff-regex)" = '[a-zA-Z0-9_]+|\S' ] ||
+        fail 'delta does not compare Japanese text by character'
     pager=$(git config --file "$DOTDIR/.gitconfig_shared" interactive.diffFilter)
     [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --color-only' ] ||
         fail 'interactive.diffFilter does not use delta'
@@ -428,14 +432,10 @@ test_delta_lab() {
         fail 'unexpected delta.lab-lines.line-numbers'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-split.side-by-side)" = 'true' ] ||
         fail 'unexpected delta.lab-split.side-by-side'
-    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-japanese.word-diff-regex)" = '[a-zA-Z0-9_]+|\S' ] ||
-        fail 'unexpected delta.lab-japanese.word-diff-regex'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-grep.grep-output-type)" = 'ripgrep' ] ||
         fail 'unexpected delta.lab-grep.grep-output-type'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-nav.navigate)" = 'true' ] ||
         fail 'unexpected delta.lab-nav.navigate'
-    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-markers.keep-plus-minus-markers)" = 'true' ] ||
-        fail 'unexpected delta.lab-markers.keep-plus-minus-markers'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 

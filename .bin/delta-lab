@@ -206,7 +206,6 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   lab-lines     行番号 + 構文ハイライト (delta 本来の配色)
   +lab-lines    先頭に + を付けると、既定の配色のまま追加
   lab-split     左右に並べて表示
-  lab-japanese  日本語を1文字単位で比較 (例: use lab-lines lab-japanese)
 
   配色テーマ    theme で一覧、theme Nord で指定 (use lab-lines と併用。既定の配色には効かない)
   テーマの見本  delta --show-syntax-themes
@@ -216,8 +215,6 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
 
   部分ステージ  git add -p
   移動した行    git -c diff.colorMoved=zebra show HEAD~1
-
-  +lab-markers  行頭の + と - を残す (色だけに頼らず見分ける)
 
 INTRO
 RC
