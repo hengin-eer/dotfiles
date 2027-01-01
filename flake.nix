@@ -56,7 +56,7 @@
       in {
         dotfiles = pkgs.buildEnv {
           name = "dotfiles";
-          paths = with pkgs; [ gh jq starship herdr neovim mise ];
+          paths = with pkgs; [ gh jq starship herdr neovim mise delta ];
         };
       });
   };

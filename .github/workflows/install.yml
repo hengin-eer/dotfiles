@@ -53,7 +53,7 @@ jobs:
           (install_nix_profile)
           test "$(readlink "$DOTFILES_NIX_PROFILE")" = "$generation"
 
-          for tool in gh jq starship herdr nvim mise; do
+          for tool in gh jq starship herdr nvim mise delta; do
             test "$(command -v "$tool")" = "$DOTFILES_NIX_PROFILE/bin/$tool"
             "$tool" --version
           done

@@ -223,11 +223,6 @@ export PATH="$HOME/.cabal/bin:$PATH"
 # opencode
 export PATH="$HOME/.opencode/bin:$PATH"
 
-# Git config
-# ----------
-# create path to enable diff-highlight
-export PATH="$PATH:/usr/local/share/git-core/contrib/diff-highlight"
-
 # Vite+ bin (https://viteplus.dev)
 [ ! -f "$HOME/.config/vite-plus/env" ] || . "$HOME/.config/vite-plus/env"
 
