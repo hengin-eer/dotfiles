@@ -217,6 +217,8 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   部分ステージ  git add -p
   移動した行    git -c diff.colorMoved=zebra show HEAD~1
 
+  +lab-markers  行頭の + と - を残す (色だけに頼らず見分ける)
+
 INTRO
 RC
 }

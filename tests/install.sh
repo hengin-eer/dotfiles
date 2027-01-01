@@ -425,6 +425,8 @@ test_delta_lab() {
         fail 'unexpected delta.lab-grep.grep-output-type'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-nav.navigate)" = 'true' ] ||
         fail 'unexpected delta.lab-nav.navigate'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-markers.keep-plus-minus-markers)" = 'true' ] ||
+        fail 'unexpected delta.lab-markers.keep-plus-minus-markers'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 

@@ -29,3 +29,7 @@
 	navigate = true
 	hyperlinks = true
 	line-numbers = true
+[delta "lab-markers"]
+	# Keep the leading + and -, so that added and removed lines differ by more
+	# than color.
+	keep-plus-minus-markers = true
