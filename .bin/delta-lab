@@ -187,6 +187,7 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   lab-lines     行番号 + 構文ハイライト (delta 本来の配色)
   +lab-lines    先頭に + を付けると、既定の配色のまま追加
   lab-split     左右に並べて表示
+  lab-japanese  日本語を1文字単位で比較 (例: use lab-lines lab-japanese)
 
 INTRO
 RC

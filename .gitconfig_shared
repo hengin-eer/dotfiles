@@ -18,3 +18,7 @@
 	line-numbers = true
 	# The default of 2 cuts off the end of long lines.
 	wrap-max-lines = unlimited
+[delta "lab-japanese"]
+	# Compare ASCII words as words and everything else, such as Japanese text
+	# without spaces, one character at a time.
+	word-diff-regex = "[a-zA-Z0-9_]+|\\S"
