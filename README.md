@@ -437,6 +437,9 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `~/.gitconfig_shared`から読み込みます。GitHub CLIの認証情報を含む
 `~/.config/gh/hosts.yml`もローカルに残ります。
 
+`git diff`・`log`・`show`は[delta](https://github.com/dandavison/delta)で表示し、行内の
+変更箇所を強調します。delta がない環境（`--skip-tools`など）では`less`で表示します。
+
 ## 管理対象の追加
 
 新しい設定を追加するときは、次の両方へパスを明示します。

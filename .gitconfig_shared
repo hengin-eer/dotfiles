@@ -1,6 +1,6 @@
 [init]
 	defaultBranch = main
 [pager]
-	log = diff-highlight | less
-	show = diff-highlight | less
-	diff = diff-highlight | less
+	log = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
+	show = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"
+	diff = "if command -v delta >/dev/null 2>&1; then delta --diff-highlight; else less; fi"

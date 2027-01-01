@@ -363,6 +363,24 @@ run_installer() {
         "$REPO/.bin/install.sh" "$@" > "$OUTPUT" 2>&1
 }
 expect_failure() { if run_installer "$@"; then fail "expected installer failure: $*"; fi; }
+test_git_pager() {
+    local root="$TEST_ROOT/git-pager" key pager
+    mkdir -p "$root/bin"
+    printf '#!/bin/sh\necho "delta $*"\n' >"$root/bin/delta"
+    printf '#!/bin/sh\necho less\n' >"$root/bin/less"
+    chmod +x "$root/bin/delta" "$root/bin/less"
+    for key in log show diff; do
+        pager=$(git config --file "$DOTDIR/.gitconfig_shared" "pager.$key")
+        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = 'delta --diff-highlight' ] ||
+            fail "pager.$key does not use delta"
+        mv "$root/bin/delta" "$root/delta"
+        [ "$(PATH="$root/bin" /bin/sh -c "$pager")" = less ] ||
+            fail "pager.$key has no fallback without delta"
+        mv "$root/delta" "$root/bin/delta"
+    done
+    printf 'ok - Git pager uses delta and falls back to less\n'
+}
+
 test_path_sh() {
     local root="$TEST_ROOT/path-sh"
     local home="$root/home"
@@ -1411,6 +1429,7 @@ test_wsl_mtu_install
 test_wsl_mtu_script
 test_wezterm_install_hint
 test_herdr_wt
+test_git_pager
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync
