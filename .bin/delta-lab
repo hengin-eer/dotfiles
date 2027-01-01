@@ -176,6 +176,8 @@ write_lab_home() {
     {
         printf '[user]\n\tname = delta-lab\n\temail = delta-lab@example.invalid\n'
         printf '[commit]\n\tgpgsign = false\n'
+        # Tried only in the lab; not part of the shared configuration yet.
+        printf '[pager]\n\tgrep = delta\n'
         printf '[include]\n\tpath = "%s"\n' "$ROOT/.gitconfig_shared"
     } >"$LAB/home/.gitconfig"
     cat >"$LAB/home/.bashrc" <<'RC'
@@ -207,6 +209,8 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
 
   配色テーマ    theme で一覧、theme Nord で指定 (use lab-lines と併用。既定の配色には効かない)
   テーマの見本  delta --show-syntax-themes
+
+  grep          git grep -n items  /  見出し形式は use lab-grep
 
 INTRO
 RC

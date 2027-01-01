@@ -420,6 +420,8 @@ test_delta_lab() {
         fail 'unexpected delta.lab-split.side-by-side'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-japanese.word-diff-regex)" = '[a-zA-Z0-9_]+|\S' ] ||
         fail 'unexpected delta.lab-japanese.word-diff-regex'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-grep.grep-output-type)" = 'ripgrep' ] ||
+        fail 'unexpected delta.lab-grep.grep-output-type'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 

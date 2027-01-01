@@ -22,3 +22,5 @@
 	# Compare ASCII words as words and everything else, such as Japanese text
 	# without spaces, one character at a time.
 	word-diff-regex = "[a-zA-Z0-9_]+|\\S"
+[delta "lab-grep"]
+	grep-output-type = ripgrep
