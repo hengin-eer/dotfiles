@@ -54,7 +54,7 @@ herdr integration install codex   # Codexの連携設定（Herdr TUIと同じ`he
 
 ### Nix と mise
 
-- **Nix** は gh、jq、Starship、Herdr TUI（`herdr`コマンド）、Neovim、mise 本体を管理します。
+- **Nix** は gh、jq、Starship、Herdr TUI（`herdr`コマンド）、Neovim、mise 本体、delta を管理します。
   `flake.lock` は Linux と Apple Silicon Mac に nixpkgs 26.11、Intel Mac に
   `nixpkgs-26.05-darwin` を指定しています。Herdr TUI は公式配布の SHA-256 を固定しています。
 - **mise** は Go、Node.js、npm、pnpm、Marp CLI を管理します。
@@ -146,7 +146,7 @@ Bash で起動ファイルを読まず PATH も継承しないスクリプトで
 
 ```sh
 . ~/.config/shell/path.sh
-command -v mise gh jq nvim node npm pnpm go marp
+command -v mise gh jq nvim delta node npm pnpm go marp
 nvim --version
 ```
 
