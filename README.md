@@ -440,6 +440,20 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `git diff`・`log`・`show`は[delta](https://github.com/dandavison/delta)で表示し、行内の
 変更箇所を強調します。delta がない環境（`--skip-tools`など）では`less`で表示します。
 
+### delta の設定を試す
+
+`delta-lab` は、サンプルのリポジトリを作り、隔離した`HOME`でシェルを開きます。実際の
+`~/.gitconfig`は読み書きしません。設定はスクリプトと同じ場所の`.gitconfig_shared`から読むため、
+マージ前のブランチも worktree で試せます。
+
+```sh
+./.bin/delta-lab                  # 隔離したシェルに入る（exit で終了）
+./.bin/delta-lab run default show # 1回だけ実行する
+```
+
+シェルでは`use <プリセット>`で見た目を切り替え、`use`だけで既定に戻します。
+`delta`が未導入の場合は、Nix で`flake.lock`の版を作業用にビルドします（profile は変更しません）。
+
 ## 管理対象の追加
 
 新しい設定を追加するときは、次の両方へパスを明示します。

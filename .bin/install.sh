@@ -207,6 +207,7 @@ managed_paths() {
 .claude/statusline.sh|.claude/statusline.sh
 .codex/AGENTS.md|.codex/AGENTS.md
 .codex/rules/herdr-git.rules|.codex/rules/herdr-git.rules
+.bin/delta-lab|.bin/delta-lab
 .bin/git-nlog|.bin/git-nlog
 .bin/git-ndiff|.bin/git-ndiff
 .bin/herdr-wt|.bin/herdr-wt

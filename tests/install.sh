@@ -68,6 +68,7 @@ setup_case() {
         "$REPO/.vim" "$REPO/fonts" "$HOME_DIR/.vim/autoload" "$MOCK_BIN"
     cp "$DOTDIR/.bin/install.sh" "$REPO/.bin/install.sh"
     cp "$DOTDIR/.bin/herdr-wt" "$REPO/.bin/herdr-wt"
+    cp "$DOTDIR/.bin/delta-lab" "$REPO/.bin/delta-lab"
     cp "$DOTDIR/.bin/wezterm-sync-windows" "$REPO/.bin/wezterm-sync-windows"
     cp "$DOTDIR/flake.nix" "$DOTDIR/flake.lock" "$REPO/"
     cp -R "$DOTDIR/.bin/install.d" "$REPO/.bin/install.d"
@@ -381,6 +382,38 @@ test_git_pager() {
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.features)" = diff-highlight ] ||
         fail 'delta does not default to the diff-highlight look'
     printf 'ok - Git pager uses delta and falls back to less\n'
+}
+
+test_delta_lab() {
+    local root="$TEST_ROOT/delta-lab" lab
+    mkdir -p "$root/bin" "$root/home/.bin"
+    lab="$root/lab dir"
+    printf '#!/bin/sh\ncat\n' >"$root/bin/delta"
+    chmod +x "$root/bin/delta"
+    ln -s "$DOTDIR/.bin/delta-lab" "$root/home/.bin/delta-lab"
+    printf '[user]\n\tname = real\n' >"$root/home/.gitconfig"
+    run_lab() {
+        HOME="$root/home" PATH="$root/bin:$SYSTEM_BIN" DELTA_LAB_DIR="$lab" \
+            DELTA_FEATURES=from-caller "$root/home/.bin/delta-lab" "$@"
+    }
+
+    run_lab setup >"$root/out"
+    assert_contains "$lab/home/.gitconfig" "$DOTDIR/.gitconfig_shared"
+    git -C "$lab/sample" diff --quiet && fail 'the sample has no unstaged change'
+    [ "$(git -C "$lab/conflict" diff --name-only --diff-filter=U)" = app.py ] ||
+        fail 'the conflict sample has no conflict'
+    local show_features='alias.features=!echo "features=${DELTA_FEATURES-unset}"'
+    run_lab run default -c "$show_features" features >"$root/out"
+    assert_contains "$root/out" 'features=unset'
+    run_lab run some-preset -c "$show_features" features >"$root/out"
+    assert_contains "$root/out" 'features=some-preset'
+    [ "$(cat "$root/home/.gitconfig")" = "$(printf '[user]\n\tname = real')" ] ||
+        fail 'delta-lab changed the real Git config'
+
+    rm "$lab/.delta-lab"
+    if run_lab setup >"$root/out" 2>&1; then fail 'delta-lab replaced a foreign directory'; fi
+    [ -d "$lab/sample" ] || fail 'delta-lab deleted a foreign directory'
+    printf 'ok - delta-lab builds isolated samples\n'
 }
 
 test_path_sh() {
@@ -1432,6 +1465,7 @@ test_wsl_mtu_script
 test_wezterm_install_hint
 test_herdr_wt
 test_git_pager
+test_delta_lab
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync

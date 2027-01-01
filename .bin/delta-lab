@@ -1,0 +1,244 @@
+#!/usr/bin/env bash
+# A throwaway playground for trying delta settings. It builds sample
+# repositories and runs Git in them with its own HOME, so the real ~/.gitconfig
+# is neither read nor written. The settings under test come from the
+# .gitconfig_shared next to this script, so a branch can be tried before merging.
+set -euo pipefail
+
+usage() {
+    cat <<'USAGE'
+Usage: delta-lab                      rebuild the samples and open a shell
+       delta-lab run PRESET GIT_ARG...  rebuild and run one Git command
+       delta-lab setup                rebuild the samples only
+       delta-lab help
+
+PRESET is a delta feature name, or "default" for the configured look.
+The samples live in $DELTA_LAB_DIR (default: ~/.cache/delta-lab).
+USAGE
+}
+
+die() {
+    printf 'delta-lab: %s\n' "$*" >&2
+    exit 1
+}
+
+# The repository that holds this script, following the ~/.bin symlink.
+repository_root() {
+    local script=${BASH_SOURCE[0]} target
+
+    while [ -L "$script" ]; do
+        target=$(readlink "$script")
+        case "$target" in
+        /*) script=$target ;;
+        *) script=$(dirname "$script")/$target ;;
+        esac
+    done
+    (cd "$(dirname "$script")/.." && pwd -P)
+}
+
+# Use the installed delta, or build the one pinned in flake.lock into the lab
+# without touching any Nix profile.
+ensure_delta() {
+    command -v delta >/dev/null 2>&1 && return 0
+    command -v nix >/dev/null 2>&1 ||
+        die 'delta was not found; run .bin/install.sh first'
+    if [ ! -x "$LAB.nix/bin/delta" ]; then
+        printf 'delta-lab: delta is not installed; building it with Nix...\n' >&2
+        nix --extra-experimental-features 'nix-command flakes' \
+            build --no-write-lock-file "$ROOT#dotfiles" -o "$LAB.nix"
+    fi
+    PATH="$LAB.nix/bin:$PATH"
+}
+
+lab_env() {
+    export HOME="$LAB/home" XDG_CONFIG_HOME="$LAB/home/.config"
+    export XDG_CACHE_HOME="$LAB/home/.cache" GIT_CONFIG_NOSYSTEM=1
+    unset GIT_CONFIG_GLOBAL GIT_DIR GIT_WORK_TREE GIT_PAGER DELTA_FEATURES \
+        DELTA_PAGER BAT_THEME
+}
+
+commit() {
+    git add -A
+    git commit -q -m "$1"
+}
+
+write_app() {
+    # $1: tax rate, $2: greeting, $3: extra line for long-line wrapping
+    cat >app.py <<PY
+"""Order summary used by the delta samples."""
+
+TAX_RATE = $1
+
+
+def subtotal(items):
+    return sum(item.price * item.quantity for item in items)
+
+
+def total(items):
+    return round(subtotal(items) * (1 + TAX_RATE))
+
+
+def greeting(name):
+    return f"$2"
+
+
+def describe(items):
+    return $3
+PY
+}
+
+create_sample() {
+    git init -q "$LAB/sample"
+    cd "$LAB/sample"
+    git symbolic-ref HEAD refs/heads/main
+
+    write_app 0.08 'こんにちは、{name}さん。' '", ".join(item.name for item in items)'
+    cat >format.ts <<'TS'
+export function formatPrice(value: number): string {
+  return `${value.toLocaleString("ja-JP")}円`;
+}
+
+export function formatDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+TS
+    cat >notes.md <<'MD'
+# 注文まとめ
+
+- 税率は8%で計算します。端数は四捨五入します。
+- 表示する金額は、すべて税込みの金額です。利用者が支払う金額と一致するようにします。
+MD
+    commit 'feat: add the order summary'
+
+    write_app 0.10 'こんにちは、{name}様。' '", ".join(item.name for item in items)'
+    cat >notes.md <<'MD'
+# 注文まとめ
+
+- 税率は10%で計算します。端数は切り捨てます。
+- 表示する金額は、すべて税込みの金額です。利用者が実際に支払う金額と必ず一致するようにします。
+MD
+    commit 'fix: update the tax rate and wording'
+
+    # A rename, a moved block and a change of indentation.
+    git mv format.ts formatting.ts
+    cat >formatting.ts <<'TS'
+export function formatDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function formatPrice(value: number): string {
+    if (!Number.isFinite(value)) {
+      return "-";
+    }
+    return `${value.toLocaleString("ja-JP")}円`;
+}
+TS
+    commit 'refactor: move formatting and guard invalid prices'
+
+    write_app 0.10 'いらっしゃいませ、{name}様。' \
+        '", ".join(f"{item.name} x{item.quantity} ({item.price * item.quantity}円)" for item in sorted(items, key=lambda item: item.name) if item.quantity > 0)'
+    commit 'feat: show quantities and amounts in the description'
+
+    # Unstaged changes in two separate hunks, for git diff and git add -p.
+    sed 's/^TAX_RATE = .*/TAX_RATE = 0.1  # 標準税率/; s/いらっしゃいませ/ようこそ/' \
+        app.py >app.py.new
+    mv app.py.new app.py
+}
+
+create_conflict() {
+    git init -q "$LAB/conflict"
+    cd "$LAB/conflict"
+    git symbolic-ref HEAD refs/heads/main
+
+    write_app 0.08 'こんにちは、{name}さん。' '", ".join(item.name for item in items)'
+    commit 'feat: add the order summary'
+    git checkout -q -b feature
+    write_app 0.10 'ようこそ、{name}さん。' '", ".join(item.name for item in items)'
+    commit 'feat: welcome the customer'
+    git checkout -q main
+    write_app 0.10 'こんにちは、{name}様。' '", ".join(item.name for item in items)'
+    commit 'feat: use a politer greeting'
+    if git merge -q feature >/dev/null 2>&1; then
+        die 'the sample merge was expected to conflict'
+    fi
+}
+
+write_lab_home() {
+    mkdir -p "$LAB/home"
+    {
+        printf '[user]\n\tname = delta-lab\n\temail = delta-lab@example.invalid\n'
+        printf '[commit]\n\tgpgsign = false\n'
+        printf '[include]\n\tpath = "%s"\n' "$ROOT/.gitconfig_shared"
+    } >"$LAB/home/.gitconfig"
+    cat >"$LAB/home/.bashrc" <<'RC'
+PS1='delta-lab${DELTA_FEATURES:+[$DELTA_FEATURES]}:\W\$ '
+use() {
+    if [ "$#" -eq 0 ]; then unset DELTA_FEATURES; else export DELTA_FEATURES="$*"; fi
+}
+cat <<'INTRO'
+
+delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了します。
+
+  見た目の切り替え   use <プリセット>    (use だけで既定に戻す)
+  サンプル           git log -p / git show HEAD~2 / git diff / git add -p
+  コンフリクト       cd ../conflict && git diff
+  標準の Git と比較  git -c pager.diff=less diff / git diff --color-words
+
+INTRO
+RC
+}
+
+# Only ever delete a directory that this script created.
+rebuild() {
+    if [ -e "$LAB" ]; then
+        [ -f "$LAB/.delta-lab" ] || die "refusing to replace $LAB: not a delta-lab directory"
+        rm -rf "$LAB"
+    fi
+    mkdir -p "$LAB"
+    : >"$LAB/.delta-lab"
+    write_lab_home
+    (
+        lab_env
+        create_sample
+        create_conflict
+    )
+}
+
+ROOT=$(repository_root)
+LAB=${DELTA_LAB_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/delta-lab}
+case "$LAB" in
+/*) ;;
+*) LAB=$PWD/$LAB ;;
+esac
+
+command=${1:-shell}
+[ "$#" -eq 0 ] || shift
+case "$command" in
+help | -h | --help) usage ;;
+setup)
+    rebuild
+    printf '%s\n' "$LAB"
+    ;;
+run)
+    [ "$#" -ge 2 ] || die 'run needs a preset and a Git command'
+    preset=$1
+    shift
+    ensure_delta
+    rebuild
+    lab_env
+    [ "$preset" = default ] || export DELTA_FEATURES="$preset"
+    cd "$LAB/sample"
+    exec git "$@"
+    ;;
+shell)
+    ensure_delta
+    rebuild
+    lab_env
+    cd "$LAB/sample"
+    exec bash --rcfile "$HOME/.bashrc" -i
+    ;;
+*)
+    usage >&2
+    die "unknown command: $command"
+    ;;
+esac
