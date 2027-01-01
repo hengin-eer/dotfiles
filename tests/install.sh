@@ -439,6 +439,38 @@ test_delta_lab() {
     printf 'ok - delta-lab builds isolated samples\n'
 }
 
+test_git_conflict_style() {
+    local real_git
+    real_git=$(command -v git)
+
+    setup_case
+    # Stand in for a Git that supports zdiff3, and then for one that does not.
+    cat > "$MOCK_BIN/git" <<EOF
+#!/bin/sh
+if [ "\$1 \${2:-}" = 'merge-file -h' ]; then
+    echo "\${FAKE_MERGE_FILE_HELP---zdiff3}"
+    exit 129
+fi
+exec "$real_git" "\$@"
+EOF
+    chmod +x "$MOCK_BIN/git"
+    run_installer --skip-tools
+    [ "$("$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle)" = zdiff3 ] ||
+        fail 'zdiff3 was not set'
+
+    "$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle merge
+    run_installer --skip-tools
+    [ "$("$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle)" = merge ] ||
+        fail 'the chosen conflict style was replaced'
+
+    "$real_git" config --file "$HOME_DIR/.gitconfig" --unset merge.conflictStyle
+    FAKE_MERGE_FILE_HELP=--diff3 run_installer --skip-tools
+    if "$real_git" config --file "$HOME_DIR/.gitconfig" merge.conflictStyle >/dev/null; then
+        fail 'zdiff3 was set for a Git without it'
+    fi
+    printf 'ok - zdiff3 is set only where Git supports it\n'
+}
+
 test_path_sh() {
     local root="$TEST_ROOT/path-sh"
     local home="$root/home"
@@ -1489,6 +1521,7 @@ test_wezterm_install_hint
 test_herdr_wt
 test_git_pager
 test_delta_lab
+test_git_conflict_style
 # The WSL command uses Linux utilities and is exercised on the Linux CI runners.
 if [ "$(uname -s)" = Linux ]; then
     test_wezterm_windows_sync

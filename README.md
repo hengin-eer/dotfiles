@@ -440,6 +440,10 @@ Gitの氏名・メールはローカルの`~/.gitconfig`に残ります。共有
 `git diff`・`log`・`show`・`grep`と`git add -p`は[delta](https://github.com/dandavison/delta)で表示し、行内の
 変更箇所を強調します。行頭の`+`・`-`は残し、日本語のように空白で区切らない文は1文字単位で比較します。delta がない環境（`--skip-tools`など）では Git 標準に近い表示（ページャーは`less`）になります。
 
+対応する Git（2.35 以上）では、インストーラが`~/.gitconfig`に
+`merge.conflictStyle = zdiff3`を設定し、コンフリクトに共通の祖先を残します。すでに指定がある
+場合は変更しません。
+
 ### delta の設定を試す
 
 `delta-lab` は、サンプルのリポジトリを作り、隔離した`HOME`でシェルを開きます。実際の
