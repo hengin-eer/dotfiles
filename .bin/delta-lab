@@ -211,6 +211,7 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   テーマの見本  delta --show-syntax-themes
 
   grep          git grep -n items  /  見出し形式は use lab-grep
+  lab-nav       n / N でファイル間を移動、ファイル名と行番号をリンク化
 
 INTRO
 RC

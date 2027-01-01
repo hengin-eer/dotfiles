@@ -422,6 +422,8 @@ test_delta_lab() {
         fail 'unexpected delta.lab-japanese.word-diff-regex'
     [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-grep.grep-output-type)" = 'ripgrep' ] ||
         fail 'unexpected delta.lab-grep.grep-output-type'
+    [ "$(git config --file "$DOTDIR/.gitconfig_shared" delta.lab-nav.navigate)" = 'true' ] ||
+        fail 'unexpected delta.lab-nav.navigate'
     printf 'ok - delta-lab builds isolated samples\n'
 }
 

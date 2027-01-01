@@ -24,3 +24,8 @@
 	word-diff-regex = "[a-zA-Z0-9_]+|\\S"
 [delta "lab-grep"]
 	grep-output-type = ripgrep
+[delta "lab-nav"]
+	# n and N jump between files and commits; file names become terminal links.
+	navigate = true
+	hyperlinks = true
+	line-numbers = true
