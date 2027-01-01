@@ -175,6 +175,14 @@ PS1='delta-lab${DELTA_FEATURES:+[$DELTA_FEATURES]}:\W\$ '
 use() {
     if [ "$#" -eq 0 ]; then unset DELTA_FEATURES; else export DELTA_FEATURES="$*"; fi
 }
+theme() {
+    if [ "$#" -eq 0 ]; then
+        unset BAT_THEME
+        delta --list-syntax-themes
+    else
+        export BAT_THEME="$*"
+    fi
+}
 cat <<'INTRO'
 
 delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了します。
@@ -188,6 +196,9 @@ delta-lab: 実際の ~/.gitconfig には影響しません。exit で終了し�
   +lab-lines    先頭に + を付けると、既定の配色のまま追加
   lab-split     左右に並べて表示
   lab-japanese  日本語を1文字単位で比較 (例: use lab-lines lab-japanese)
+
+  配色テーマ    theme で一覧、theme Nord で指定 (use lab-lines と併用。既定の配色には効かない)
+  テーマの見本  delta --show-syntax-themes
 
 INTRO
 RC
